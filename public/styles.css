@@ -484,4 +484,73 @@ footer{font-size:8px;line-height:1.6;flex-direction:column;gap:8px}
 .rank-picker-card>span{min-width:0;display:grid;gap:3px}
 .replay-ability-bonus{border:1px solid #e9fca5;min-width:50px;text-align:center;letter-spacing:.3px}
 .above-player-bonus{margin:0 0 6px!important;align-self:flex-start;box-shadow:0 0 16px #d8ec71b8}
-@media(max-width:480px){.armed-float{font-size:8px;max-width:calc(100% - 12px);padding:5px}.replay-ability-bonus{top:-15px;font-size:8px}}
+@media(max-width:480px){.armed-float{font-size:8px;max-width:calc(100% - 12px);padding:5px}.replay-ability-bonus{top:-15px;font-size:8px}}/* ---- Shuffle and deal ---- */
+.deal-overlay{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:radial-gradient(circle at 50% 50%,#1d3326ee,#070c09f2);opacity:0;animation:deal-fade .25s ease forwards;--reach:165px}
+.deal-overlay.leaving{animation:deal-fade-out .25s ease forwards}
+.deal-table{display:grid;justify-items:center;gap:0;position:relative;width:min(560px,92vw)}
+.deal-seat{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);padding:10px 16px;border:1px dashed #4b5f4b;border-radius:30px}
+.deal-seat.you{color:var(--lime);border-color:#7f9a54}
+.deal-deck{position:relative;width:104px;height:144px;margin:calc(var(--reach) + 6px) 0}
+.deal-card{position:absolute;inset:0;border-radius:10px;border:1px solid #7b965a;background:repeating-linear-gradient(45deg,#ffffff07 0 6px,transparent 6px 12px),linear-gradient(150deg,#2f4433,#13201a);box-shadow:0 6px 16px #0007;display:grid;place-items:center;transform:translateY(calc(var(--i) * -1.2px))}
+.deal-card b{font-size:22px;color:#162313;background:var(--lime);padding:6px 8px;border-radius:4px;letter-spacing:1px}
+.deal-overlay.shuffling .deal-card.even{animation:riffle-left .62s ease-in-out calc(var(--i) * 14ms) 2}
+.deal-overlay.shuffling .deal-card.odd{animation:riffle-right .62s ease-in-out calc(var(--i) * 14ms) 2}
+.deal-overlay.dealing .deal-card.even{animation:deal-you .5s cubic-bezier(.2,.75,.25,1) calc(var(--i) * 55ms) both}
+.deal-overlay.dealing .deal-card.odd{animation:deal-rival .5s cubic-bezier(.2,.75,.25,1) calc(var(--i) * 55ms) both}
+.deal-caption{margin:18px 0 0;font-size:12px;letter-spacing:1.5px;color:#d7e4cc;text-transform:uppercase}
+.deal-skip{margin-top:6px;color:var(--muted)}
+@keyframes deal-fade{to{opacity:1}}
+@keyframes deal-fade-out{from{opacity:1}to{opacity:0}}
+@keyframes riffle-left{0%,100%{transform:translateY(calc(var(--i) * -1.2px))}45%,55%{transform:translate(-74px,calc(var(--i) * -1.2px)) rotate(-12deg)}}
+@keyframes riffle-right{0%,100%{transform:translateY(calc(var(--i) * -1.2px))}45%,55%{transform:translate(74px,calc(var(--i) * -1.2px)) rotate(12deg)}}
+@keyframes deal-you{to{transform:translate(calc(var(--spread) * 36px),var(--reach)) rotate(calc(var(--spread) * 5deg)) scale(.62);opacity:.9}}
+@keyframes deal-rival{to{transform:translate(calc(var(--spread) * 36px),calc(var(--reach) * -1)) rotate(calc(var(--spread) * -5deg)) scale(.62);opacity:.9}}
+@media(max-height:700px){.deal-overlay{--reach:120px}}
+/* Squad cards land one by one after the deal */
+.cards.deal-in>.player-card{animation:card-deal-in .55s cubic-bezier(.2,.8,.2,1) both}
+.cards.deal-in>.player-card:nth-child(2){animation-delay:.06s}.cards.deal-in>.player-card:nth-child(3){animation-delay:.12s}.cards.deal-in>.player-card:nth-child(4){animation-delay:.18s}.cards.deal-in>.player-card:nth-child(5){animation-delay:.24s}.cards.deal-in>.player-card:nth-child(6){animation-delay:.3s}.cards.deal-in>.player-card:nth-child(7){animation-delay:.36s}.cards.deal-in>.player-card:nth-child(8){animation-delay:.42s}.cards.deal-in>.player-card:nth-child(n+9){animation-delay:.48s}
+@keyframes card-deal-in{from{opacity:0;transform:translateY(-46px) rotateY(75deg) scale(.88)}to{opacity:1;transform:none}}
+/* Lineups flip over when revealed */
+.slots.reveal-flip>.slot{animation:reveal-flip .6s cubic-bezier(.2,.8,.2,1) both;backface-visibility:hidden}
+.slots.reveal-flip>.slot:nth-child(2){animation-delay:.12s}.slots.reveal-flip>.slot:nth-child(3){animation-delay:.24s}
+.slots.reveal-flip.second>.slot{animation-delay:.36s}.slots.reveal-flip.second>.slot:nth-child(2){animation-delay:.48s}.slots.reveal-flip.second>.slot:nth-child(3){animation-delay:.6s}
+@keyframes reveal-flip{from{opacity:.15;transform:perspective(600px) rotateY(95deg)}to{opacity:1;transform:none}}
+.pack-reveal .reward-card:nth-child(2){animation-delay:.18s}.pack-reveal .reward-card:nth-child(3){animation-delay:.36s}
+/* Tap to mark */
+.slot{position:relative}
+.mark-badge{display:inline-block;margin-top:10px;font-size:9px;letter-spacing:1px;padding:4px 7px;border-radius:4px;background:#26391f;color:var(--lime);border:1px solid #5d7a44}
+.mark-badge.open{background:#3a3019;color:var(--gold);border-color:#7d6a3b}
+.mark-picker{display:grid;gap:14px;margin:22px 0}
+.mark-row>small{display:block;margin-bottom:8px;color:var(--text);font-size:12px}
+.mark-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mark-option{display:flex;align-items:center;gap:8px;text-align:left;padding:8px;border:1px solid var(--line);background:#121e15;color:var(--text);border-radius:8px;min-height:56px;cursor:pointer}
+.mark-option img{width:34px;height:40px;object-fit:cover;object-position:50% 12%;border-radius:4px;flex:none}
+.mark-option span{display:grid;gap:2px;min-width:0}.mark-option b{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mark-option small{font-size:9px;letter-spacing:1px;text-transform:uppercase}
+.mark-option[aria-pressed="true"]{border-color:var(--lime);background:#2a3f22;box-shadow:inset 0 0 0 1px var(--lime)}
+.mark-option:hover{border-color:#7f9a54}
+/* One-tap ability arming */
+.ability-chip{display:flex;align-items:center;gap:7px;padding:8px 11px;border-radius:20px;border:1px solid #6a5b36;background:#1d1a10;color:var(--gold);font-size:11px;cursor:pointer;min-height:36px}
+.ability-chip[aria-pressed="true"]{background:#16303a;border-color:#61d9ff;color:#bdf0ff;box-shadow:0 0 12px #17baff55}
+.ability-chip:disabled{opacity:.45;cursor:not-allowed}
+/* Penalty goal */
+.pen-pick{margin:18px 0}
+.pen-pick>small{display:block;margin-bottom:8px;color:var(--text);font-size:12px}
+.taker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.goal-frame{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:150px;border:5px solid #edf2e4;border-bottom:0;border-radius:4px 4px 0 0;background:repeating-linear-gradient(0deg,#ffffff12 0 1px,transparent 1px 14px),repeating-linear-gradient(90deg,#ffffff12 0 1px,transparent 1px 14px),#0d1a12;max-width:560px;margin:0 auto}
+.goal-frame::after{content:'';position:absolute;left:-14px;right:-14px;bottom:-2px;height:2px;background:#edf2e4aa}
+.goal-zone{border:0;border-right:1px dashed #ffffff26;background:transparent;color:#dce8d0;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;display:grid;place-items:center;align-content:center;gap:6px;cursor:pointer}
+.goal-zone:last-child{border-right:0}
+.goal-zone:hover{background:#d6ef7914}
+.goal-zone i{font-style:normal;font-size:28px;opacity:0;transform:scale(.6);transition:.2s}
+.goal-zone[aria-pressed="true"]{background:#d6ef7926;color:var(--lime)}
+.goal-zone[aria-pressed="true"] i{opacity:1;transform:none}
+/* Invitation */
+.invite-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;margin:26px 0 0;padding:22px 26px;border:1px solid #7f9a54;border-radius:12px;background:linear-gradient(120deg,#2a3f22,#17241b)}
+.invite-banner h2{margin:0 0 6px;font-size:24px}.invite-banner h2 span{color:var(--lime);letter-spacing:2px}
+.invite-banner p{margin:0;color:var(--muted);font-size:13px}.invite-banner .eyebrow{margin-bottom:10px}
+.invite-banner .join-row{min-width:min(100%,380px)}
+@media(max-width:760px){.mark-option{flex-direction:column;align-items:flex-start;gap:6px}.mark-option b{white-space:normal;overflow-wrap:anywhere;font-size:11px}.taker-grid .mark-option{flex-direction:row;align-items:center}.goal-frame{height:120px}.taker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.cards.deal-in>.player-card,.slots.reveal-flip>.slot{animation:none!important}}
+.invite-banner .join-row input{letter-spacing:normal;text-transform:none}
+.taker-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.taker-grid .mark-option b{white-space:normal;overflow-wrap:anywhere}.taker-grid .mark-option small{letter-spacing:.5px}
+@media(max-width:480px){.slot-player{flex-direction:column;align-items:flex-start}.slot-player strong{overflow-wrap:normal;word-break:normal;hyphens:auto}.mark-badge{font-size:8px;letter-spacing:.5px;padding:3px 5px}}

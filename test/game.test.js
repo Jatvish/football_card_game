@@ -383,3 +383,14 @@ test('HTTP leave ends a friendly match for the other manager and closes an empty
   const seen=await post('state',{code:host.body.code,token:host.body.token});assert.equal(seen.body.winner,0);assert.equal(seen.body.forfeit,1);
  }finally{await new Promise(resolve=>server.close(resolve))}
 });
+test('UI assets: the deal animation module is served and the page avoids inline style attributes',async()=>{
+ const server=createApp();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ try{
+  const deal=await fetch(base+'/deal.js');assert.equal(deal.status,200);assert.match(deal.headers.get('content-type'),/javascript/);assert.match(await deal.text(),/export function playDeal/);
+  const html=await (await fetch(base+'/')).text();
+  for(const id of ['inviteBanner','inviteName','inviteJoin','rankedExtras','rankedStakes'])assert.match(html,new RegExp(`id="${id}"`));
+  // The Content-Security-Policy blocks inline style attributes, so templates must use classes.
+  for(const file of ['app.js','replay.js','deal.js','index.html'])assert.doesNotMatch(await (await fetch(base+'/'+file)).text(),/style="/,file);
+ }finally{await new Promise(resolve=>server.close(resolve))}
+});
