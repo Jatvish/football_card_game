@@ -43,7 +43,8 @@ function poolConnection(connectionString,env=process.env){
   for(const key of ['sslmode','sslrootcert','uselibpqcompat'])url.searchParams.delete(key);
   const ca=env.PG_CA_CERT?String(env.PG_CA_CERT).replace(/\\n/g,'\n'):undefined;
   if(mode==='disable')return {connectionString:url.toString(),ssl:false};
-  const wantsTls=Boolean(mode)||Boolean(ca)||/\.neon\.tech$/i.test(url.hostname);
+  // allow and prefer only mean "TLS if offered", which pg cannot do, so they don't force TLS on their own.
+  const wantsTls=['require','verify-ca','verify-full'].includes(mode)||Boolean(ca)||/\.neon\.tech$/i.test(url.hostname);
   return {connectionString:url.toString(),ssl:wantsTls?{rejectUnauthorized:true,...(ca?{ca}:{})}:undefined};
 }
 

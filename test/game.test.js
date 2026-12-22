@@ -489,6 +489,7 @@ test('database TLS always verifies the server certificate',()=>{
  assert.deepEqual(p('postgresql://u:p@db.example.com/db?sslmode=verify-full',{}).ssl,{rejectUnauthorized:true});
  assert.equal(p('postgresql://u:p@localhost/db',{}).ssl,undefined,'local databases without sslmode keep plain connections');
  assert.equal(p('postgresql://u:p@localhost/db?sslmode=disable',{}).ssl,false);
+ assert.equal(p('postgresql://u:p@localhost/db?sslmode=prefer',{}).ssl,undefined,'prefer does not force TLS on a plain local server');
  assert.deepEqual(p('postgresql://u:p@db.example.com/db',{PG_CA_CERT:'-----BEGIN CERTIFICATE-----\\nabc'}).ssl,{rejectUnauthorized:true,ca:'-----BEGIN CERTIFICATE-----\nabc'});
 });
 
@@ -503,4 +504,17 @@ test('trained Ranked cards play with their boosted attributes',()=>{
  select(r,0,{ids:attackIds});select(r,1,{ids:defIds});mark(r,1,[0,1]);
  assert.equal(r.last.attackCards[0].stats.finishing,Math.min(99,base.stats.finishing+2),'evaluation used the trained copy');
  assert.equal(boosted(base,0),base);
+});
+
+test('a Ranked save that fails is retried from a queue even after the room moves on',async()=>{
+ const {retryPendingSaves,pendingSaveCount}=await import('../game-server.js');
+ const ids=dbInternals.starterCardIds(db.cards),saved=[];let fail=true;
+ const store={recordRankedResult:async(account,match)=>{if(fail)throw new Error('database is down');saved.push(match);return {profile:{},reward:{match}}}};
+ const r=newRoom('Ranked',true,'ranked',{squad:ids});r.rankAccount={id:7,username:'m',player:0};r.players[0].accountId=7;
+ forfeit(r,0);const match=r.match;
+ await assert.rejects(persistRankedResult(r,store),/database is down/);
+ assert.equal(pendingSaveCount(),1);
+ r.match='next-match';r.rankResultPromise=null;// a rematch moves the room on
+ fail=false;await retryPendingSaves();
+ assert.deepEqual(saved,[match]);assert.equal(pendingSaveCount(),0);
 });
