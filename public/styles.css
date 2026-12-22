@@ -660,3 +660,71 @@ footer{font-size:8px;line-height:1.6;flex-direction:column;gap:8px}
 @media(max-width:760px){.shop-packs,.shop-market{grid-template-columns:1fr 1fr}.shop-packs{grid-template-columns:1fr}.shop-pack{grid-template-rows:none;grid-template-columns:120px 1fr}.shop-pack-art{height:auto;min-height:170px}.walkout-slot{width:150px;height:240px}.shop-widget{grid-template-columns:1fr}.shop-widget-side{justify-items:start}.shop-head h2{font-size:24px}}
 @media(max-width:420px){.walkout-slot{width:130px;height:210px}.walkout-card-top b{font-size:24px}.walkout-card strong{font-size:12px}.shop-card img{height:110px}}
 @media(prefers-reduced-motion:reduce){.shop-pack-art:before,.walkout-beams{animation:none!important}}
+/* ---- UI overhaul ---- */
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.field-label{display:block;font-size:12px;font-weight:700;margin:14px 0 8px;color:var(--text)}
+.mode-tiles{display:grid;gap:8px}
+.mode-tile{display:grid;gap:3px;text-align:left;padding:11px 13px;border:1px solid var(--line);border-radius:9px;background:#111c16;color:var(--text);cursor:pointer;transition:border-color .15s,background .15s}
+.mode-tile b{font-size:14px}.mode-tile small{font-size:11px}
+.mode-tile[aria-checked="true"]{border-color:var(--lime);background:linear-gradient(120deg,#2a3f22,#142019);box-shadow:inset 3px 0 0 var(--lime)}
+.mode-tile:hover{border-color:#7f9a54}
+.difficulty-pills{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border:1px solid var(--line);border-radius:22px;background:#0e1712;margin-bottom:14px}
+.difficulty-pills button{border:0;border-radius:18px;background:transparent;color:var(--muted);font-weight:700;font-size:12px;padding:9px 6px;cursor:pointer}
+.difficulty-pills button[aria-checked="true"]{background:var(--lime);color:#162313}
+/* Tier frames on player cards */
+.player-card.tier-gold,.player-card.tier-elite,.player-card.tier-legend,.player-card.tier-icon{border:2px solid var(--tier);background:linear-gradient(160deg,var(--tier-bg),#0f1912 72%)}
+.player-card.tier-legend,.player-card.tier-icon{box-shadow:0 0 0 1px #0006,0 8px 22px color-mix(in srgb,var(--tier) 22%,transparent)}
+.player-card.tier-icon{background:linear-gradient(160deg,#5b4a22,#3a2a5a 45%,#0f1912 80%)}
+.player-card .rating{color:var(--tier,inherit)}
+.player-card.tier-legend:after,.player-card.tier-icon:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 35%,#ffffff2e 48%,transparent 60%);background-size:250% 100%;animation:card-shine 4.5s ease-in-out infinite;mix-blend-mode:screen}
+@keyframes card-shine{0%,55%{background-position:120% 0}100%{background-position:-120% 0}}
+/* Crests and the scoreboard */
+.crest{display:inline-grid;place-items:center;width:46px;height:52px;margin:0 auto 8px;clip-path:polygon(50% 0,100% 14%,100% 62%,50% 100%,0 62%,0 14%);background:linear-gradient(160deg,#d6ef79,#6f8a2e);color:#13200f}
+.crest b{font-size:16px;letter-spacing:1px;font-weight:900}
+.crest-1{background:linear-gradient(160deg,#9fd3ff,#2f5f8f);color:#081a2b}
+.scoreboard .team{display:grid;justify-items:center}
+.scoreboard{background:radial-gradient(ellipse at 50% 0,#2a3d2b,var(--panel) 70%);position:relative;overflow:hidden}
+.scoreboard:before{content:'';position:absolute;inset:auto 0 0 0;height:3px;background:linear-gradient(90deg,#d6ef79,transparent 45%,transparent 55%,#9fd3ff)}
+.score-num{display:inline-block}
+.score-num.pop{animation:score-pop .9s cubic-bezier(.2,.9,.2,1.4)}
+@keyframes score-pop{0%{transform:scale(1)}30%{transform:scale(1.7);color:var(--lime);text-shadow:0 0 22px #d6ef79}100%{transform:scale(1)}}
+/* Goal and save celebrations */
+#match{position:relative}
+.celebration{position:fixed;left:50%;top:42%;z-index:55;transform:translate(-50%,-50%);display:grid;justify-items:center;pointer-events:none;animation:celebrate 1.8s cubic-bezier(.2,.8,.2,1) forwards}
+.celebration strong{font-size:clamp(54px,12vw,120px);font-weight:900;font-style:italic;letter-spacing:-2px;line-height:1;color:var(--lime);text-shadow:0 6px 0 #0b120e,0 0 40px #d6ef79aa;-webkit-text-stroke:2px #0b120e}
+.celebration.theirs strong{color:#9fd3ff;text-shadow:0 6px 0 #0b120e,0 0 40px #9fd3ffaa}
+.celebration.is-stop strong{color:var(--gold);text-shadow:0 6px 0 #0b120e,0 0 40px #e9c880aa}
+.celebration small{margin-top:10px;font-size:14px;font-weight:800;letter-spacing:3px;text-transform:uppercase;color:#f2f3e8;text-shadow:0 2px 6px #000}
+.celebration-burst{position:absolute;left:50%;top:45%;width:0;height:0}
+.spark{position:absolute;width:10px;height:18px;border-radius:2px;background:var(--lime);opacity:0;animation:spark 1.2s ease-out .05s forwards}
+.celebration.theirs .spark{background:#9fd3ff}.celebration.is-stop .spark{background:var(--gold)}
+.spark:nth-child(3n){background:#fff}.spark:nth-child(4n){width:7px;height:7px;border-radius:50%}
+@keyframes celebrate{0%{opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(-8deg)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.08) rotate(2deg)}30%{transform:translate(-50%,-50%) scale(1) rotate(0)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1.04)}}
+@keyframes spark{0%{opacity:1;transform:rotate(var(--a)) translateY(0)}100%{opacity:0;transform:rotate(var(--a)) translateY(-190px) rotate(200deg)}}
+/* Kick-off intro */
+.intro-overlay{position:fixed;inset:0;z-index:61;display:grid;place-content:center;justify-items:center;gap:18px;background:radial-gradient(circle at 50% 50%,#1d3326f0,#070c09f7);animation:deal-fade .2s ease forwards;opacity:0;padding:20px}
+.intro-overlay.leaving{animation:deal-fade-out .25s ease forwards}
+.intro-mode{margin:0;font-size:12px;letter-spacing:4px;color:var(--lime);font-weight:800}
+.intro-row{display:flex;align-items:center;gap:clamp(16px,5vw,60px)}
+.intro-side{display:grid;justify-items:center;gap:6px;min-width:120px;text-align:center}
+.intro-side .crest{width:84px;height:96px}.intro-side .crest b{font-size:28px}
+.intro-side strong{font-size:clamp(16px,3vw,24px);max-width:200px;overflow-wrap:anywhere}
+.intro-side small{letter-spacing:2px}
+.intro-side.home{animation:slide-in-left .55s cubic-bezier(.2,.8,.2,1) both}.intro-side.away{animation:slide-in-right .55s cubic-bezier(.2,.8,.2,1) both}
+.intro-vs{font-size:clamp(34px,7vw,64px);font-weight:900;font-style:italic;color:var(--gold);animation:vs-pop .6s cubic-bezier(.2,.9,.3,1.5) .35s both}
+.intro-toss{margin:0;color:#d7e4cc;font-size:13px;letter-spacing:1px;animation:deal-fade .4s ease .8s both;opacity:0}
+@keyframes slide-in-left{from{opacity:0;transform:translateX(-80px)}to{opacity:1;transform:none}}
+@keyframes slide-in-right{from{opacity:0;transform:translateX(80px)}to{opacity:1;transform:none}}
+@keyframes vs-pop{from{opacity:0;transform:scale(2.4)}to{opacity:1;transform:none}}
+/* Collection progress */
+.collection-progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.collection-progress>div{display:grid;gap:4px;padding:10px;border:1px solid var(--tier);border-radius:8px;background:linear-gradient(160deg,var(--tier-bg),#0f1912)}
+.collection-progress small{color:var(--tier);font-weight:800;letter-spacing:1px;text-transform:uppercase;font-size:10px}
+.collection-progress b{font-size:18px}
+.collection-progress .bar{height:5px;border-radius:3px;background:#ffffff1a;overflow:hidden}
+.collection-progress .bar i{display:block;height:100%;background:var(--tier);width:0}
+.collection-progress .bar i.w1{width:10%}.collection-progress .bar i.w2{width:20%}.collection-progress .bar i.w3{width:30%}.collection-progress .bar i.w4{width:40%}.collection-progress .bar i.w5{width:50%}.collection-progress .bar i.w6{width:60%}.collection-progress .bar i.w7{width:70%}.collection-progress .bar i.w8{width:80%}.collection-progress .bar i.w9{width:90%}.collection-progress .bar i.w10{width:100%}
+.library-tools{flex-wrap:wrap}
+@media(max-width:620px){.collection-progress{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.player-card:after,.score-num.pop,.celebration,.intro-side,.intro-vs{animation:none!important}}
+.spark-0{--a:0deg}.spark-1{--a:20deg}.spark-2{--a:40deg}.spark-3{--a:60deg}.spark-4{--a:80deg}.spark-5{--a:100deg}.spark-6{--a:120deg}.spark-7{--a:140deg}.spark-8{--a:160deg}.spark-9{--a:180deg}.spark-10{--a:200deg}.spark-11{--a:220deg}.spark-12{--a:240deg}.spark-13{--a:260deg}.spark-14{--a:280deg}.spark-15{--a:300deg}.spark-16{--a:320deg}.spark-17{--a:340deg}

@@ -69,3 +69,30 @@ export function playDeal({match, you, rival, penalties = false}) {
     timers.push(setTimeout(finish, 3000));
   });
 }
+
+// Kick-off card after the deal: both managers, their squad strength and who attacks first.
+export function playIntro({you, rival, youOvr, rivalOvr, firstName, mode}) {
+  if (reducedMotion()) return Promise.resolve();
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.className = 'intro-overlay';
+    overlay.setAttribute('role', 'status');
+    const side = (name, ovr, cls) => {
+      const box = text('div', 'intro-side ' + cls, '');
+      const badge = text('span', 'crest crest-' + (cls === 'home' ? 0 : 1), '');
+      badge.append(text('b', '', String(name || '?').split(/[\s_-]+/).filter(Boolean).map(x => x[0]).slice(0, 2).join('').toUpperCase() || '?'));
+      box.append(badge, text('strong', '', name || 'Rival'), text('small', '', ovr ? `SQUAD ${ovr.toFixed(1)} OVR` : ''));
+      return box;
+    };
+    const vs = text('div', 'intro-vs', 'VS');
+    const row = text('div', 'intro-row', '');
+    row.append(side(you, youOvr, 'home'), vs, side(rival, rivalOvr, 'away'));
+    const label = mode === 'penalties' ? 'PENALTY SHOOTOUT' : mode === 'ranked' ? 'RANKED MATCH' : mode === 'quick' ? 'QUICK MATCH' : 'TACTICAL MATCH';
+    overlay.append(text('p', 'intro-mode', label), row, text('p', 'intro-toss', firstName ? `${firstName} won the coin toss and goes first` : ''));
+    document.body.append(overlay);
+    let done = false;
+    const finish = () => { if (done) return; done = true; overlay.classList.add('leaving'); setTimeout(() => { overlay.remove(); resolve(); }, 250); };
+    overlay.addEventListener('click', finish);
+    setTimeout(finish, 2100);
+  });
+}
