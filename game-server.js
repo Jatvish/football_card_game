@@ -228,13 +228,17 @@ export async function persistRankedResult(r,store=database){
  if(!store||r.mode!=='ranked'||r.stage!=='ended'||!r.rankAccount)return null;
  if(r.rankResultPersistedMatch===r.match)return {profile:r.rankProfile,reward:r.rankReward};
  if(!r.rankResultPromise){
-  const match=r.match;
-  r.rankResultPromise=store.recordRankedResult(r.rankAccount,match,rankedPerformance(r,r.rankAccount))
-   .then(result=>{
-    if(r.match===match){r.rankProfile=result.profile;r.rankReward=result.reward;r.rankResultPersistedMatch=match;}
-    return result;
-   })
-   .catch(error=>{r.rankResultPromise=null;throw error});
+  const match=r.match,account=r.rankAccount,performance=rankedPerformance(r,account);
+  const saved=result=>{if(r.match===match){r.rankProfile=result.profile;r.rankReward=result.reward;r.rankResultPersistedMatch=match;}return result};
+  const promise=store.recordRankedResult(account,match,performance).then(saved)
+   .catch(error=>{
+    // Keep the result safe even if the room moves on (rematch, leave, cleanup):
+    // it is retried from a queue that does not depend on the room or on polling.
+    if(r.rankResultPromise===promise)r.rankResultPromise=null;
+    r.rankQueuedMatch=match;queueSave({store,account,match,performance,onSaved:saved});
+    throw error;
+   });
+  r.rankResultPromise=promise;
  }
  return r.rankResultPromise;
 }
@@ -244,8 +248,26 @@ export async function persistRankedResult(r,store=database){
 // on later polls, at most every 15 seconds.
 export function persistInBackground(r,store=database){
  if(!store||r.mode!=='ranked'||r.stage!=='ended'||!r.rankAccount||r.rankResultPersistedMatch===r.match)return;
- if(r.rankResultPromise||Date.now()<(r.rankRetryAt||0))return;
- persistRankedResult(r,store).catch(error=>{r.rankRetryAt=Date.now()+15000;console.error('Could not save Ranked result',r.match,error.message)});
+ if(r.rankResultPromise||r.rankQueuedMatch===r.match)return;
+ persistRankedResult(r,store).catch(error=>console.error('Could not save Ranked result, will retry',r.match,error.message));
+}
+
+// Ranked results whose save failed, retried every 15 seconds for up to an hour.
+// The database ignores a match it already has, so a retry can never count twice.
+const pendingSaves=new Map();let retryTimer=null;
+function queueSave(job){
+ if(!pendingSaves.has(job.match))pendingSaves.set(job.match,{...job,attempts:0,busy:false});
+ if(!retryTimer){retryTimer=setInterval(()=>retryPendingSaves(),15000);retryTimer.unref?.()}
+}
+export const pendingSaveCount=()=>pendingSaves.size;
+export async function retryPendingSaves(){
+ for(const [match,job] of pendingSaves){
+  if(job.busy)continue;job.busy=true;
+  try{const result=await job.store.recordRankedResult(job.account,match,job.performance);pendingSaves.delete(match);job.onSaved(result)}
+  catch(error){if(++job.attempts>=240){pendingSaves.delete(match);console.error('Gave up saving Ranked result',match,error.message)}}
+  finally{job.busy=false}
+ }
+ if(!pendingSaves.size&&retryTimer){clearInterval(retryTimer);retryTimer=null}
 }
 
 // The player's address for rate limits. Behind Render's proxy every request comes
@@ -304,8 +326,9 @@ export function createApp(options={}){
       return json(res,201,await store.register(b.username,b.password));
      }
      if(path==='/api/auth/login'){
-      // Count failed sign-ins per username and per address; a success clears the username's count.
-      const user='login-user:'+String(b.username||'').trim().toLowerCase().slice(0,40),addr='login-ip:'+ip;
+      // Count failed sign-ins per username from each address, and per address overall. Keying the
+      // username count on the address too means a stranger's wrong guesses can't lock the real owner out.
+      const user='login-user:'+String(b.username||'').trim().toLowerCase().slice(0,40)+'@'+ip,addr='login-ip:'+ip;
       if(limits.blocked(user,AUTH_LIMITS.loginPerUser)||limits.blocked(addr,AUTH_LIMITS.loginPerIp))return json(res,429,{error:'Too many sign-in attempts. Please wait 15 minutes and try again.'});
       try{const result=await store.login(b.username,b.password);limits.clear(user);return json(res,200,result)}
       catch(error){if(error instanceof GameError){limits.hit(user,AUTH_LIMITS.loginPerUser,AUTH_LIMITS.loginWindowMs);limits.hit(addr,AUTH_LIMITS.loginPerIp,AUTH_LIMITS.loginWindowMs)}throw error}
