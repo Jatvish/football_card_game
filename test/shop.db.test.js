@@ -89,3 +89,13 @@ test('training raises mastery one level for coins, and promotions pay once',{ski
  const again=await store.recordRankedResult(account,'p3',{...base,won:true,ratingDelta:16});
  assert.equal(again.reward.promotion,null,'returning to a division already reached pays nothing');
 });
+
+test('players who were already high-rated before divisions existed are not paid for their current division',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ await store.pool.query('UPDATE fw_ranked_profiles SET rating=1650,best_division=10 WHERE account_id=$1',[account.id]);
+ await createDatabase(cards,url).then(s=>s.close());// startup runs the migrations again
+ assert.equal((await store.getProfile(account)).bestDivision,2);
+ const base={scoreFor:0,scoreAgainst:1,goals:0,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
+ const loss=await store.recordRankedResult(account,'old1',{...base,won:false,ratingDelta:-12});
+ assert.equal(loss.reward.promotion,null);
+});

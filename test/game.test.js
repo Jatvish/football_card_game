@@ -504,6 +504,8 @@ test('trained Ranked cards play with their boosted attributes',()=>{
  select(r,0,{ids:attackIds});select(r,1,{ids:defIds});mark(r,1,[0,1]);
  assert.equal(r.last.attackCards[0].stats.finishing,Math.min(99,base.stats.finishing+2),'evaluation used the trained copy');
  assert.equal(boosted(base,0),base);
+});
+
 test('a Ranked save that fails is retried from a queue even after the room moves on',async()=>{
  const {retryPendingSaves,pendingSaveCount}=await import('../game-server.js');
  const ids=dbInternals.starterCardIds(db.cards),saved=[];let fail=true;
