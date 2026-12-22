@@ -113,3 +113,13 @@ test('players who were already high-rated before divisions existed are not paid 
  const loss=await store.recordRankedResult(account,'old1',{...base,won:false,ratingDelta:-12});
  assert.equal(loss.reward.promotion,null);
 });
+
+test('claiming a weekly reward while a match is being saved does not deadlock',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ const base={scoreFor:1,scoreAgainst:0,goals:1,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
+ for(let i=0;i<5;i++)await store.recordRankedResult(account,'d'+i,{...base,won:false,ratingDelta:-1});
+ for(let round=0;round<5;round++){
+  const results=await Promise.allSettled([store.recordRankedResult(account,'dx'+round,{...base,won:false,ratingDelta:-1}),round===0?store.claimWeekly(account,'play5'):store.weekly(account)]);
+  assert.deepEqual(results.map(r=>r.status),['fulfilled','fulfilled'],results.map(r=>r.reason?.message).join(' '));
+ }
+});

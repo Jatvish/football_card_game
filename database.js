@@ -285,6 +285,8 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
     const objective=WEEKLY.find(o=>o.id===id);if(!objective)throw new GameError('That event objective does not exist.');
     const day=today(),week=weekStart(day);
     return transaction(async client=>{
+      // Lock the profile before the weekly row, the same order a match save uses, so the two can't deadlock.
+      await client.query('SELECT 1 FROM fw_ranked_profiles WHERE account_id=$1 FOR UPDATE',[account.id]);
       const r=await client.query('SELECT * FROM fw_weekly_progress WHERE account_id=$1 AND week=$2 FOR UPDATE',[account.id,week]);
       const row=r.rows[0],view=weeklyView(row,day).objectives.find(o=>o.id===id);
       if(view.claimed)throw new GameError('You have already claimed that reward this week.');
