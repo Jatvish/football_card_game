@@ -728,3 +728,23 @@ footer{font-size:8px;line-height:1.6;flex-direction:column;gap:8px}
 @media(max-width:620px){.collection-progress{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.player-card:after,.score-num.pop,.celebration,.intro-side,.intro-vs{animation:none!important}}
 .spark-0{--a:0deg}.spark-1{--a:20deg}.spark-2{--a:40deg}.spark-3{--a:60deg}.spark-4{--a:80deg}.spark-5{--a:100deg}.spark-6{--a:120deg}.spark-7{--a:140deg}.spark-8{--a:160deg}.spark-9{--a:180deg}.spark-10{--a:200deg}.spark-11{--a:220deg}.spark-12{--a:240deg}.spark-13{--a:260deg}.spark-14{--a:280deg}.spark-15{--a:300deg}.spark-16{--a:320deg}.spark-17{--a:340deg}
+/* ---- Training, divisions ---- */
+.training{margin:16px 0;padding:14px;border:1px solid var(--tier,#536647);border-radius:10px;background:linear-gradient(160deg,var(--tier-bg,#1b291f),#0f1912 75%);display:grid;gap:10px}
+.training .eyebrow{margin:0 0 4px}
+.training-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.training-head b{display:block;font-size:18px}.training-head small{display:block}
+.training-pips{display:flex;gap:4px}
+.training-pips i{width:14px;height:14px;border-radius:3px;background:#ffffff1a;border:1px solid #ffffff22}
+.training-pips i.on{background:var(--lime);border-color:var(--lime)}
+.training-pips i.boost{outline:1px solid #f6d46b;outline-offset:1px}
+.trained-chip{position:absolute;right:8px;top:8px;z-index:2;font-size:8px;letter-spacing:1px;font-weight:900;padding:3px 6px;border-radius:8px;background:#f6d46b;color:#1d1606}
+.rank-division{display:flex;align-items:center;gap:12px;margin:4px 0 14px;padding:10px 12px;border:1px solid #4f6a3c;border-radius:10px;background:#0f1a13}
+.rank-division b{display:block;font-size:15px}.rank-division small{display:block}
+.division-badge{display:inline-grid;place-items:center;width:40px;height:44px;flex:none;clip-path:polygon(50% 0,100% 18%,100% 70%,50% 100%,0 70%,0 18%);background:linear-gradient(160deg,#c9d6c0,#56664f);color:#111;font-weight:900;font-size:16px}
+.division-badge.div-0,.division-badge.div-1{background:linear-gradient(160deg,#fff1c4,#c9a2ff)}
+.division-badge.div-2,.division-badge.div-3{background:linear-gradient(160deg,#ffe08a,#b8860b)}
+.division-badge.div-4,.division-badge.div-5,.division-badge.div-6{background:linear-gradient(160deg,#dfe6ee,#7f8c99)}
+.division-badge.div-7,.division-badge.div-8,.division-badge.div-9,.division-badge.div-10{background:linear-gradient(160deg,#e0a46b,#7a4a22)}
+.promotion{display:flex;align-items:center;gap:12px;margin:14px 0;padding:12px;border:1px solid #f6d46b;border-radius:10px;background:linear-gradient(120deg,#3a2f0e,#141a10);animation:card-unlock .6s ease both}
+.promotion .division-badge{background:linear-gradient(160deg,#fff1c4,#f2c94c)}
+.promotion b{display:block;color:#f6d46b}.promotion small{display:block}

@@ -70,3 +70,32 @@ export function matchCoins({won, forfeit, goals = 0}) {
   return (won ? COINS.rankedWin : COINS.rankedLoss) + COINS.perGoal * goals;
 }
 export const formatCoins = n => Number(n || 0).toLocaleString('en-US');
+
+// Training: spend coins to raise an owned card's mastery level. Every three
+// levels add +1 to all of that card's attributes in Ranked matches (max +3).
+export const TRAINING = {maxLevel: 10, costPerLevel: 300};
+export const masteryLevel = xp => Math.floor((xp || 0) / 100) + 1;
+export const trainingCost = level => level >= TRAINING.maxLevel ? null : TRAINING.costPerLevel * level;
+export const trainingBoost = level => Math.min(3, Math.floor((Math.min(level, TRAINING.maxLevel) - 1) / 3));
+
+// Ranked divisions by rating, from Division 10 up to Division 1 and Elite.
+// Reaching a division for the first time pays a one-off coin reward.
+export const DIVISIONS = [
+  {id: 10, name: 'Division 10', min: 0, reward: 0},
+  {id: 9, name: 'Division 9', min: 1040, reward: 300},
+  {id: 8, name: 'Division 8', min: 1090, reward: 400},
+  {id: 7, name: 'Division 7', min: 1150, reward: 500},
+  {id: 6, name: 'Division 6', min: 1220, reward: 650},
+  {id: 5, name: 'Division 5', min: 1300, reward: 800},
+  {id: 4, name: 'Division 4', min: 1390, reward: 1000},
+  {id: 3, name: 'Division 3', min: 1490, reward: 1250},
+  {id: 2, name: 'Division 2', min: 1600, reward: 1500},
+  {id: 1, name: 'Division 1', min: 1720, reward: 2000},
+  {id: 0, name: 'Elite Division', min: 1850, reward: 3000}
+];
+export const divisionFor = rating => [...DIVISIONS].reverse().find(d => rating >= d.min);
+export const nextDivision = rating => DIVISIONS.find(d => d.min > rating) || null;
+// Coins for every division reached above the best one held before.
+export function promotionCoins(bestBefore, rating) {
+  return DIVISIONS.filter(d => d.id < bestBefore && rating >= d.min).reduce((s, d) => s + d.reward, 0);
+}

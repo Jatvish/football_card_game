@@ -74,3 +74,18 @@ test('Ranked results pay coins for the result, goals and missions, but not for a
  const quit=await store.recordRankedResult(account,'m2',{...base,won:false,forfeit:true,goals:0,ratingDelta:-12});
  assert.equal(quit.reward.coins,0);
 });
+
+test('training raises mastery one level for coins, and promotions pay once',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token),id=reg.profile.owned[0];
+ await store.pool.query('UPDATE fw_ranked_profiles SET coins=1000 WHERE account_id=$1',[account.id]);
+ const t1=await store.trainCard(account,id);assert.equal(t1.level,2);assert.equal(t1.profile.mastery[id].level,2);assert.equal(t1.profile.coins,700);
+ const t2=await store.trainCard(account,id);assert.equal(t2.level,3);assert.equal(t2.profile.coins,100);
+ await assert.rejects(store.trainCard(account,id),/more coins/);
+ const notOwned=cards.find(c=>!reg.profile.owned.includes(c.id));await assert.rejects(store.trainCard(account,notOwned.id),/only train players in your club/);
+ const base={scoreFor:1,scoreAgainst:0,goals:1,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
+ const up=await store.recordRankedResult(account,'p1',{...base,won:true,ratingDelta:45});
+ assert.deepEqual(up.reward.promotion,{coins:300,division:'Division 9'});assert.equal(up.profile.bestDivision,9);
+ const down=await store.recordRankedResult(account,'p2',{...base,won:false,goals:0,ratingDelta:-14});
+ const again=await store.recordRankedResult(account,'p3',{...base,won:true,ratingDelta:16});
+ assert.equal(again.reward.promotion,null,'returning to a division already reached pays nothing');
+});

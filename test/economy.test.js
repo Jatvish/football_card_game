@@ -33,3 +33,15 @@ test('match coins reward results and goals, and nothing for leaving',()=>{
  assert.equal(matchCoins({won:false,goals:1}),COINS.rankedLoss+COINS.perGoal);
  assert.equal(matchCoins({won:false,forfeit:true,goals:2}),0);
 });
+import {TRAINING,trainingCost,trainingBoost,masteryLevel,DIVISIONS,divisionFor,nextDivision,promotionCoins} from '../public/economy.js';
+test('training costs rise per level and boost every three levels up to +3',()=>{
+ assert.equal(masteryLevel(0),1);assert.equal(masteryLevel(250),3);
+ assert.deepEqual([1,2,3,4,5,6,7,8,9,10].map(trainingBoost),[0,0,0,1,1,1,2,2,2,3]);
+ assert.equal(trainingCost(1),TRAINING.costPerLevel);assert.equal(trainingCost(9),9*TRAINING.costPerLevel);assert.equal(trainingCost(10),null);
+});
+test('divisions follow rating and pay each promotion once',()=>{
+ assert.equal(divisionFor(1000).id,10);assert.equal(divisionFor(1040).id,9);assert.equal(divisionFor(5000).id,0);
+ assert.equal(nextDivision(1000).id,9);assert.equal(nextDivision(5000),null);
+ assert.equal(promotionCoins(10,1039),0);assert.equal(promotionCoins(10,1040),DIVISIONS.find(d=>d.id===9).reward);
+ assert.equal(promotionCoins(10,1100),300+400,'skipping a division pays both');assert.equal(promotionCoins(8,1100),0,'already reached');
+});

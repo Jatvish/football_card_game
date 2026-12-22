@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {db,draft,newRoom,player,select,mark,advance,penalty,nextPenalty,startShootout,snapshot,runBot,createApp,database,persistRankedResult,forfeit,rankedRatingDelta,clientIp,createLimiter,AUTH_LIMITS} from '../game-server.js';
+import {db,draft,newRoom,player,select,mark,advance,penalty,nextPenalty,startShootout,snapshot,runBot,createApp,database,persistRankedResult,forfeit,rankedRatingDelta,clientIp,createLimiter,AUTH_LIMITS,boosted} from '../game-server.js';
 import {dbInternals} from '../database.js';
 import {attack,defense,evaluate,roleScore,lineups,requiredCards,validateLineup,penaltyChance,BALANCE,abilityOutlook} from '../public/engine.js';
 const card=id=>structuredClone(db.cards.find(c=>c.id===id));
@@ -490,4 +490,17 @@ test('database TLS always verifies the server certificate',()=>{
  assert.equal(p('postgresql://u:p@localhost/db',{}).ssl,undefined,'local databases without sslmode keep plain connections');
  assert.equal(p('postgresql://u:p@localhost/db?sslmode=disable',{}).ssl,false);
  assert.deepEqual(p('postgresql://u:p@db.example.com/db',{PG_CA_CERT:'-----BEGIN CERTIFICATE-----\\nabc'}).ssl,{rejectUnauthorized:true,ca:'-----BEGIN CERTIFICATE-----\nabc'});
+});
+
+test('trained Ranked cards play with their boosted attributes',()=>{
+ const ids=dbInternals.starterCardIds(db.cards),target=ids.find(id=>db.cards.find(c=>c.id===id).category==='F');
+ const r=newRoom('Ranked',true,'ranked',{squad:ids,boosts:{[target]:2}});r.players[1].bot=false;r.first=0;
+ const mine=r.players[0].cards.find(c=>c.id===target),base=db.cards.find(c=>c.id===target);
+ assert.equal(mine.trained,2);for(const [k,v] of Object.entries(base.stats))assert.equal(mine.stats[k],Math.min(99,v+2));
+ assert.equal(base.stats.finishing,db.cards.find(c=>c.id===target).stats.finishing,'the shared card list is unchanged');
+ const attackIds=lineups(r.players[0],'attack').find(cs=>cs[0].id===target).map(c=>c.id);
+ const defIds=lineups(r.players[1],'defense')[0].map(c=>c.id);
+ select(r,0,{ids:attackIds});select(r,1,{ids:defIds});mark(r,1,[0,1]);
+ assert.equal(r.last.attackCards[0].stats.finishing,Math.min(99,base.stats.finishing+2),'evaluation used the trained copy');
+ assert.equal(boosted(base,0),base);
 });

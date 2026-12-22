@@ -1,7 +1,7 @@
 import {createHash,randomBytes,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {GameError} from './public/engine.js';
-import {COINS,PACKS,packById,drawPack,dailyMarket,tierOf,matchCoins} from './public/economy.js';
+import {COINS,PACKS,packById,drawPack,dailyMarket,tierOf,matchCoins,masteryLevel,trainingCost,divisionFor,promotionCoins} from './public/economy.js';
 import {readdir} from 'node:fs/promises';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -105,7 +105,7 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
     const row=p.rows[0];
     if(!row)throw Error('Ranked profile was not found.');
     const mastery=Object.fromEntries(masteryRows.rows.map(x=>[x.card_id,{xp:x.xp,level:Math.floor(x.xp/100)+1,appearances:x.appearances,goals:x.goals,defensiveStops:x.defensive_stops}]));
-    return {username,owned:ownedRows.rows.map(x=>x.card_id),squad:row.squad||[],mastery,xp:row.xp,coins:row.coins??0,rating:row.rating,wins:row.wins,losses:row.losses,streak:row.streak,bestStreak:row.best_streak,packs:row.packs,achievements:row.achievements||[],level:Math.floor(row.xp/250)+1,daily:{date:dateKey(daily.day),plays:daily.matches,wins:daily.wins,goals:daily.goals,midfielderGoals:daily.midfielder_goals,defensiveStops:daily.defensive_stops,spinClaimed:daily.spin_claimed,spinResult:daily.spin_result,claimed:daily.claimed_missions||[]}};
+    return {username,owned:ownedRows.rows.map(x=>x.card_id),squad:row.squad||[],mastery,xp:row.xp,coins:row.coins??0,bestDivision:row.best_division??10,rating:row.rating,wins:row.wins,losses:row.losses,streak:row.streak,bestStreak:row.best_streak,packs:row.packs,achievements:row.achievements||[],level:Math.floor(row.xp/250)+1,daily:{date:dateKey(daily.day),plays:daily.matches,wins:daily.wins,goals:daily.goals,midfielderGoals:daily.midfielder_goals,defensiveStops:daily.defensive_stops,spinClaimed:daily.spin_claimed,spinResult:daily.spin_result,claimed:daily.claimed_missions||[]}};
   }
   async function register(username,password){
     const clean=String(username||'').trim();
@@ -204,7 +204,9 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
       const bonusXp=newlyCompleted.reduce((sum,m)=>sum+m[2],0),xp=baseXp+bonusXp,newXp=oldXp+xp;
       // Coins: the match result and goals, each newly completed mission, and each new Manager Level.
       const levelsGained=Math.floor(newXp/250)-Math.floor(oldXp/250);
-      const coins=matchCoins(result)+COINS.mission*newlyCompleted.length+COINS.levelUp*Math.max(0,levelsGained);
+      const newRating=Math.max(0,row.rating+ratingDeltaFor(result,won)),bestBefore=row.best_division??10,division=divisionFor(newRating);
+      const promotion=promotionCoins(bestBefore,newRating),bestAfter=Math.min(bestBefore,division.id);
+      const coins=matchCoins(result)+COINS.mission*newlyCompleted.length+COINS.levelUp*Math.max(0,levelsGained)+promotion;
       const ratingDelta=score,wins=row.wins+(won?1:0),losses=row.losses+(won?0:1),streak=won?row.streak+1:0,bestStreak=Math.max(row.best_streak,streak);
       const unlocked=await grantLevelCards(client,account.id,oldXp,newXp);
       const achievements=new Set(row.achievements||[]),newAchievements=[];
@@ -215,12 +217,12 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
       if(missions.every(([id,done])=>done||claimed.includes(id)))addAchievement('mission_hero');
       const newClaimed=[...claimed,...newlyCompleted.map(m=>m[0])];
       await client.query(`UPDATE fw_daily_progress SET matches=$2,wins=$3,goals=$4,midfielder_goals=$5,defensive_stops=$6,claimed_missions=$7::jsonb WHERE account_id=$1 AND day=$8`,[account.id,next.matches,next.wins,next.goals,next.midfielder_goals,next.defensive_stops,JSON.stringify(newClaimed),dateKey(daily.day)]);
-      await client.query(`UPDATE fw_ranked_profiles SET xp=$2,rating=greatest(0,rating+$3),wins=$4,losses=$5,streak=$6,best_streak=$7,achievements=$8::jsonb,coins=coins+$9,updated_at=now() WHERE account_id=$1`,[account.id,newXp,ratingDelta,wins,losses,streak,bestStreak,JSON.stringify([...achievements]),coins]);
+      await client.query(`UPDATE fw_ranked_profiles SET xp=$2,rating=greatest(0,rating+$3),wins=$4,losses=$5,streak=$6,best_streak=$7,achievements=$8::jsonb,coins=coins+$9,best_division=$10,updated_at=now() WHERE account_id=$1`,[account.id,newXp,ratingDelta,wins,losses,streak,bestStreak,JSON.stringify([...achievements]),coins,bestAfter]);
       await client.query(`INSERT INTO fw_ranked_matches(account_id,match_id,won,score_for,score_against,goals,midfielder_goals,defensive_stops,mvp_card_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[account.id,matchId,won,result.scoreFor,result.scoreAgainst,result.goals,result.midfielderGoals,result.defensiveStops,result.mvpCardId||null]);
       for(const item of result.cardMastery||[]){
         await client.query(`INSERT INTO fw_card_mastery(account_id,card_id,xp,appearances,goals,defensive_stops) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(account_id,card_id) DO UPDATE SET xp=fw_card_mastery.xp+EXCLUDED.xp,appearances=fw_card_mastery.appearances+EXCLUDED.appearances,goals=fw_card_mastery.goals+EXCLUDED.goals,defensive_stops=fw_card_mastery.defensive_stops+EXCLUDED.defensive_stops,updated_at=now()`,[account.id,item.cardId,item.xp,item.appearances,item.goals,item.defensiveStops]);
       }
-      return {profile:await profileWith(client,account.id,account.username),reward:{match:matchId,won,xp,coins,rating:ratingDelta,streak,unlocked,missions:newlyCompleted.map(m=>({id:m[0],name:m[3],xp:m[2]})),achievements:newAchievements,mvpCardId:result.mvpCardId||null}};
+      return {profile:await profileWith(client,account.id,account.username),reward:{match:matchId,won,xp,coins,promotion:promotion?{coins:promotion,division:division.name}:null,division:division.name,rating:ratingDelta,streak,unlocked,missions:newlyCompleted.map(m=>({id:m[0],name:m[3],xp:m[2]})),achievements:newAchievements,mvpCardId:result.mvpCardId||null}};
     });
   }
   // Shop: the catalogue, today's market and the player's balance.
@@ -267,11 +269,32 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
       return {...result,profile:await profileWith(client,account.id,account.username)};
     });
   }
+  // Training: raise an owned card's mastery by one level for coins.
+  async function trainCard(account,cardId){
+    const card=cards.find(c=>c.id===cardId);if(!card)throw new GameError('That player is not in the game.');
+    return transaction(async client=>{
+      const p=await client.query('SELECT coins FROM fw_ranked_profiles WHERE account_id=$1 FOR UPDATE',[account.id]);
+      if(!p.rows[0])throw Error('Ranked profile was not found.');
+      const owned=await client.query('SELECT 1 FROM fw_cards WHERE account_id=$1 AND card_id=$2',[account.id,cardId]);
+      if(!owned.rowCount)throw new GameError('You can only train players in your club.');
+      const m=await client.query('SELECT xp FROM fw_card_mastery WHERE account_id=$1 AND card_id=$2',[account.id,cardId]);
+      const xp=m.rows[0]?.xp||0,level=masteryLevel(xp),cost=trainingCost(level);
+      if(cost===null)throw new GameError(`${card.name} is already at the top training level.`);
+      if(p.rows[0].coins<cost)throw new GameError(`You need ${(cost-p.rows[0].coins).toLocaleString('en-US')} more coins to train ${card.name}.`);
+      const gain=level*100-xp;
+      await client.query(`INSERT INTO fw_card_mastery(account_id,card_id,xp) VALUES($1,$2,$3) ON CONFLICT(account_id,card_id) DO UPDATE SET xp=fw_card_mastery.xp+EXCLUDED.xp,updated_at=now()`,[account.id,cardId,gain]);
+      await client.query('UPDATE fw_ranked_profiles SET coins=coins-$2,updated_at=now() WHERE account_id=$1',[account.id,cost]);
+      await client.query('INSERT INTO fw_shop_purchases(account_id,item,price,cards,day) VALUES($1,$2,$3,$4::jsonb,$5)',[account.id,'train:'+cardId,cost,JSON.stringify([{id:cardId,level:level+1}]),today()]);
+      return {card:cardId,level:level+1,cost,profile:await profileWith(client,account.id,account.username)};
+    });
+  }
   async function leaderboard(){
     const result=await pool.query(`SELECT a.username,p.rating,count(*) FILTER(WHERE m.won)::int AS wins,count(*) FILTER(WHERE NOT m.won)::int AS losses FROM fw_ranked_matches m JOIN fw_accounts a ON a.id=m.account_id JOIN fw_ranked_profiles p ON p.account_id=a.id WHERE m.created_at>=date_trunc('week',now()) GROUP BY a.id,a.username,p.rating ORDER BY wins DESC,p.rating DESC,count(*) DESC LIMIT 10`);
     return result.rows.map((x,i)=>({rank:i+1,username:x.username,rating:x.rating,wins:x.wins,losses:x.losses}));
   }
-  return {pool,register,login,session,logout,getProfile,setSquad,claimSpin,openPack,recordRankedResult,shop,buyPack,buyCard,leaderboard,close:()=>pool.end()};
+  return {pool,register,login,session,logout,getProfile,setSquad,claimSpin,openPack,recordRankedResult,shop,buyPack,buyCard,trainCard,leaderboard,close:()=>pool.end()};
 }
 
+// Rating change for a result, matching the score used in recordRankedResult.
+const ratingDeltaFor=(result,won)=>Number.isInteger(result.ratingDelta)?result.ratingDelta:(won?24:-10);
 export const dbInternals={starterCardIds,validSquad,achievementCatalog,dateKey,poolConnection};

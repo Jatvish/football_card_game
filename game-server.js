@@ -5,10 +5,18 @@ import {fileURLToPath} from 'node:url';
 import {dirname,join} from 'node:path';
 import {attack,defense,evaluate,lineups,requiredCards,validateLineup,penaltyChance,abilityOutlook,GameError} from './public/engine.js';
 import {createDatabase,dbInternals} from './database.js';
+import {trainingBoost} from './public/economy.js';
 const root=dirname(fileURLToPath(import.meta.url));
 export const db=JSON.parse(await readFile(join(root,'data/players.json'),'utf8'));
 export const database=await createDatabase(db.cards);
 const byId=new Map(db.cards.map(c=>[c.id,c]));
+// A player's own copy of a card (trained Ranked cards carry boosted stats).
+const cardOf=(p,id)=>p.cards.find(c=>c.id===id)||byId.get(id);
+// Ranked cards trained by the manager get +boost on every attribute, capped at 99.
+export function boosted(card,boost){
+ if(!boost)return card;
+ return {...card,trained:boost,stats:Object.fromEntries(Object.entries(card.stats).map(([k,v])=>[k,Math.min(99,v+boost)]))};
+}
 const sum=cs=>cs.reduce((s,c)=>s+c.ovr,0),token=()=>randomBytes(24).toString('hex');
 // Ranked rating change by Coach AI difficulty: an easy win is worth little and an easy loss costs more.
 export const RANKED_RATING={rookie:{win:6,loss:-14},pro:{win:16,loss:-12},legend:{win:26,loss:-8}};
@@ -48,7 +56,7 @@ export function newRoom(name,practice=false,mode='full',options={}){
   if(cards.some(c=>!c))throw new GameError('Your ranked squad contains an unknown player.');
   const counts=Object.fromEntries(['F','M','D','G'].map(cat=>[cat,cards.filter(c=>c.category===cat).length]));
   if(counts.F!==3||counts.M!==3||counts.D!==4||counts.G!==2)throw new GameError('Ranked squads need 3 forwards, 3 midfielders, 4 defenders and 2 goalkeepers.');
-  squads[0]=cards;
+  squads[0]=cards.map(c=>boosted(c,options.boosts?.[c.id]||0));
  }
  players[0].cards=squads[0];if(players[1])players[1].cards=squads[1];
  const quick=mode==='quick';
@@ -68,7 +76,7 @@ export function snapshot(r,idx){
   players:r.players.map(x=>x?{name:x.name,score:x.score,ready:x.ready,rematch:x.rematch,bot:x.bot}:null),
   cards:p.cards,uses:p.uses,spent:p.spent,submitted:!!p.lineup,opponentSubmitted:!!op?.lineup,ownLineup:p.lineup,ownActivated:p.activated,
   required:r.stage==='playing'&&r.phase==='select'?requiredCards(p,kind,r.cap):[],
-  revealed:r.phase==='marking'?{attack:r.players[ai].lineup.map(id=>byId.get(id)),defense:r.players[1-ai].lineup.map(id=>byId.get(id)),activated:r.players.flatMap(p=>p.activated)}:null,
+  revealed:r.phase==='marking'?{attack:r.players[ai].lineup.map(id=>cardOf(r.players[ai],id)),defense:r.players[1-ai].lineup.map(id=>cardOf(r.players[1-ai],id)),activated:r.players.flatMap(p=>p.activated)}:null,
   history:r.history,last:r.last,winner:r.winner,forfeit:r.forfeit,
   shootout:r.shootout?{round:Math.floor(r.shootout.history.length/2)+1,kick:r.shootout.history.length+(r.phase==='penalty-result'?0:1),shooter:(r.shootout.first+r.shootout.history.length)%2,attempts:r.shootout.attempts,scores:r.shootout.scores,history:r.shootout.history,submitted:!!p.penalty,opponentSubmitted:!!op.penalty,used:r.shootout.used[idx]}:null,
   squadTotals:r.players.map(x=>x?sum(x.cards):null),ranked:idx===r.rankAccount?.player&&r.rankProfile?{profile:r.rankProfile,reward:r.rankReward}:null};
@@ -85,7 +93,7 @@ export function mark(r,idx,marks){
  if(r.stage!=='playing'||r.phase!=='marking'||idx===attackingIndex(r))throw new GameError('It is not your marking phase.');
  if(!Array.isArray(marks)||marks.length!==2||marks.some(x=>!Number.isInteger(x)||x<0||x>2)||marks[0]===marks[1])throw new GameError('Mark two different attackers.');
  const ai=attackingIndex(r),a=r.players[ai],d=r.players[1-ai];
- const A=a.lineup.map(id=>byId.get(id)),D=d.lineup.map(id=>byId.get(id));
+ const A=a.lineup.map(id=>cardOf(a,id)),D=d.lineup.map(id=>cardOf(d,id));
  const result=evaluate(A,D,marks,db.chemistry,[...a.activated,...d.activated]);
  if(result.goal)a.score++;
  for(const p of [a,d]){for(const id of p.lineup)p.uses[id]=(p.uses[id]||0)+1;p.spent.push(...p.activated);p.ready=false}
@@ -164,7 +172,7 @@ export function runBot(r){
    const ids=pick.cs.map(c=>c.id);select(r,idx,{ids,activated:botActivations(p,pick.cs,kind,level)});
   }
   if(r.phase==='marking'&&idx!==attackingIndex(r)){
-   const a=r.players[1-idx].lineup.map(id=>byId.get(id)),d=p.lineup.map(id=>byId.get(id)),choices=[];
+   const a=r.players[1-idx].lineup.map(id=>cardOf(r.players[1-idx],id)),d=p.lineup.map(id=>cardOf(p,id)),choices=[];
    for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(i!==j)choices.push([i,j]);
    const active=r.players.flatMap(x=>x.activated);
    choices.sort((x,y)=>evaluate(a,d,x,db.chemistry,active).margin-evaluate(a,d,y,db.chemistry,active).margin);
@@ -313,6 +321,7 @@ export function createApp(options={}){
      if(path==='/api/shop')return json(res,200,await store.shop(account));
      if(path==='/api/shop/buy-pack')return json(res,200,await store.buyPack(account,String(b.pack||'')));
      if(path==='/api/shop/buy-card')return json(res,200,await store.buyCard(account,String(b.card||'')));
+     if(path==='/api/shop/train')return json(res,200,await store.trainCard(account,String(b.card||'')));
      return json(res,404,{error:'Unknown action.'});
     }
     if(path==='/api/create'){
@@ -326,7 +335,9 @@ export function createApp(options={}){
       if(!dbInternals.validSquad(squad,rankProfile.owned,db.cards))return json(res,400,{error:'Your Ranked squad must use only cards in your collection: 3 forwards, 3 midfielders, 4 defenders and 2 goalkeepers.'});
       b.name=rankAccount.username;
      }
-     const r=newRoom(b.name,b.practice===true,mode,{squad,difficulty:b.difficulty});
+     // Trained cards (mastery level 4, 7 and 10) play with +1, +2 or +3 on every attribute in Ranked.
+     const boosts=rankProfile?Object.fromEntries(Object.entries(rankProfile.mastery||{}).map(([id,m])=>[id,trainingBoost(m.level||1)]).filter(([,b])=>b>0)):undefined;
+     const r=newRoom(b.name,b.practice===true,mode,{squad,difficulty:b.difficulty,boosts});
      if(rankAccount){r.rankAccount={...rankAccount,player:0};r.players[0].accountId=rankAccount.id;r.rankProfile=rankProfile}
      while(rooms.has(r.code))r.code=randomBytes(3).toString('hex').toUpperCase();rooms.set(r.code,r);runBot(r);
      return json(res,200,{code:r.code,token:r.players[0].token,state:snapshot(r,0)});

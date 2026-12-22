@@ -28,6 +28,12 @@ Choose **Quick Match** (6 possessions, 2 uses per card and no forced rotation), 
 - Three Coach AI difficulties (Rookie, Pro, Legend) that differ in lineup choice, ability arming and marking, simplified match result summaries with expandable calculations, illustrated goal/save/block replays, visible ability bonuses above the player in the replay and result lineup, match journal, searchable collection, attribute/ability inspector, chemistry explanations, lineup suggestions, rematches, mobile layout and reconnect handling.
 - Database-backed Ranked Club: account registration/sign-in, a 12-card starter collection, owned-card squad management (3 F / 3 M / 4 D / 2 GK), XP and manager levels, rating, win/loss record, win streaks, daily missions, daily prize wheel, player packs with animated three-card reveals, collection completion achievements, weekly leaderboard, Player of the Match, and per-card mastery XP/levels from appearances, goals, defensive stops and successful abilities.
 
+## Training and divisions
+
+- **Training:** open an owned player in the collection and spend coins to raise their training level (300 coins × the current level, up to level 10). Levels 4, 7 and 10 give that card +1, +2 and +3 on every attribute in Ranked matches only. Trained cards show a TRAINED badge in the match.
+- **Divisions:** Ranked rating places you in Division 10 up to the Elite Division. Reaching a division for the first time pays a one-off coin reward (300 to 3,000 coins), shown on the match rewards screen. Migration `003_progression.sql` stores the best division reached.
+- **Pick my best 12:** the Ranked squad dialog can fill your squad with your highest-rated players in one tap.
+
 ## Coins and the shop
 
 Signed-in managers earn coins by playing: 300 for a Ranked win or 120 for a loss, plus 20 per goal, 75 for each daily mission and 250 for each new Manager Level. Leaving a Ranked match early earns nothing. New and existing accounts start with 1,000 coins. There are no real-money purchases.
