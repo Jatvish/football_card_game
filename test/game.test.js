@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {db,draft,newRoom,player,select,mark,advance,penalty,nextPenalty,startShootout,snapshot,runBot,createApp,database,persistRankedResult,forfeit,rankedRatingDelta,clientIp,createLimiter,AUTH_LIMITS,boosted} from '../game-server.js';
+import {db,draft,newRoom,player,select,mark,advance,penalty,nextPenalty,startShootout,snapshot,runBot,createApp,database,persistRankedResult,forfeit,rankedRatingDelta,clientIp,createLimiter,AUTH_LIMITS,boosted,encodingFor} from '../game-server.js';
 import {dbInternals} from '../database.js';
 import {attack,defense,evaluate,roleScore,lineups,requiredCards,validateLineup,penaltyChance,BALANCE,abilityOutlook} from '../public/engine.js';
 const card=id=>structuredClone(db.cards.find(c=>c.id===id));
@@ -503,4 +503,22 @@ test('trained Ranked cards play with their boosted attributes',()=>{
  select(r,0,{ids:attackIds});select(r,1,{ids:defIds});mark(r,1,[0,1]);
  assert.equal(r.last.attackCards[0].stats.finishing,Math.min(99,base.stats.finishing+2),'evaluation used the trained copy');
  assert.equal(boosted(base,0),base);
+});
+
+test('static files and the card list are compressed, cached with an ETag and revalidated with 304',async()=>{
+ assert.equal(encodingFor('gzip, deflate, br'),'br');assert.equal(encodingFor('gzip'),'gzip');assert.equal(encodingFor(''),null);
+ await withApp({},async(post,base)=>{
+  const {request}=await import('node:http'),url=new URL(base);
+  const get=(path,headers={})=>new Promise((resolve,reject)=>{request({host:url.hostname,port:url.port,path,headers},res=>{const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,bytes:Buffer.concat(chunks)}))}).on('error',reject).end()});
+  const plain=await get('/app.js'),br=await get('/app.js',{'accept-encoding':'gzip, br'}),gz=await get('/api/cards',{'accept-encoding':'gzip'});
+  assert.equal(plain.headers['content-encoding'],undefined);assert.equal(br.headers['content-encoding'],'br');
+  assert.ok(br.bytes.length<plain.bytes.length/3,'brotli is much smaller');
+  const {brotliDecompressSync,gunzipSync}=await import('node:zlib');
+  assert.deepEqual(brotliDecompressSync(br.bytes),plain.bytes);
+  assert.equal(gz.headers['content-encoding'],'gzip');assert.ok(JSON.parse(gunzipSync(gz.bytes)).cards.length>=50);
+  assert.ok(plain.headers.etag);const again=await get('/app.js',{'if-none-match':plain.headers.etag});
+  assert.equal(again.status,304);assert.equal(again.bytes.length,0);
+  assert.equal((await get('/nope.js')).status,404);
+  const photo=await get('/players/A01.webp',{'accept-encoding':'gzip'});assert.equal(photo.headers['content-encoding'],undefined,'images are not recompressed');
+ });
 });
