@@ -103,3 +103,23 @@ test('weekly events track finished Ranked matches and pay each reward once',{ski
  await assert.rejects(store.claimWeekly(account,'win8'),/Finish "Win 8 Ranked matches" first \(3\/8\)/);
  const p=await store.claimWeekly(account,'clean2',()=>0.5);assert.equal(p.cards.length,4);assert.equal(p.pack,'premium');
 });
+
+test('players who were already high-rated before divisions existed are not paid for their current division',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ await store.pool.query('UPDATE fw_ranked_profiles SET rating=1650,best_division=10 WHERE account_id=$1',[account.id]);
+ await createDatabase(cards,url).then(s=>s.close());// startup runs the migrations again
+ assert.equal((await store.getProfile(account)).bestDivision,2);
+ const base={scoreFor:0,scoreAgainst:1,goals:0,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
+ const loss=await store.recordRankedResult(account,'old1',{...base,won:false,ratingDelta:-12});
+ assert.equal(loss.reward.promotion,null);
+});
+
+test('claiming a weekly reward while a match is being saved does not deadlock',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ const base={scoreFor:1,scoreAgainst:0,goals:1,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
+ for(let i=0;i<5;i++)await store.recordRankedResult(account,'d'+i,{...base,won:false,ratingDelta:-1});
+ for(let round=0;round<5;round++){
+  const results=await Promise.allSettled([store.recordRankedResult(account,'dx'+round,{...base,won:false,ratingDelta:-1}),round===0?store.claimWeekly(account,'play5'):store.weekly(account)]);
+  assert.deepEqual(results.map(r=>r.status),['fulfilled','fulfilled'],results.map(r=>r.reason?.message).join(' '));
+ }
+});
