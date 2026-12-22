@@ -1,6 +1,8 @@
 import {createHash,randomBytes,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {GameError} from './public/engine.js';
+import {COINS,PACKS,packById,drawPack,dailyMarket,tierOf,matchCoins} from './public/economy.js';
+import {readdir} from 'node:fs/promises';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dirname,join} from 'node:path';
@@ -45,14 +47,14 @@ function poolConnection(connectionString,env=process.env){
   return {connectionString:url.toString(),ssl:wantsTls?{rejectUnauthorized:true,...(ca?{ca}:{})}:undefined};
 }
 
-export async function createDatabase(cards){
-  const connectionString=process.env.DATABASE_URL;
+export async function createDatabase(cards,connectionString=process.env.DATABASE_URL){
   if(!connectionString)return null;
   const {Pool}=await import('pg');
   const pool=new Pool({...poolConnection(connectionString),max:Number(process.env.PG_POOL_MAX||5),idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
   await pool.query('SELECT 1');
-  const migration=await readFile(join(root,'migrations','001_initial.sql'),'utf8');
-  await pool.query(migration);
+  // Apply every migration in name order; each one is written to be safe to re-run.
+  for(const file of (await readdir(join(root,'migrations'))).filter(f=>f.endsWith('.sql')).sort())
+    await pool.query(await readFile(join(root,'migrations',file),'utf8'));
 
   async function transaction(fn){
     const client=await pool.connect();
@@ -103,7 +105,7 @@ export async function createDatabase(cards){
     const row=p.rows[0];
     if(!row)throw Error('Ranked profile was not found.');
     const mastery=Object.fromEntries(masteryRows.rows.map(x=>[x.card_id,{xp:x.xp,level:Math.floor(x.xp/100)+1,appearances:x.appearances,goals:x.goals,defensiveStops:x.defensive_stops}]));
-    return {username,owned:ownedRows.rows.map(x=>x.card_id),squad:row.squad||[],mastery,xp:row.xp,rating:row.rating,wins:row.wins,losses:row.losses,streak:row.streak,bestStreak:row.best_streak,packs:row.packs,achievements:row.achievements||[],level:Math.floor(row.xp/250)+1,daily:{date:dateKey(daily.day),plays:daily.matches,wins:daily.wins,goals:daily.goals,midfielderGoals:daily.midfielder_goals,defensiveStops:daily.defensive_stops,spinClaimed:daily.spin_claimed,spinResult:daily.spin_result,claimed:daily.claimed_missions||[]}};
+    return {username,owned:ownedRows.rows.map(x=>x.card_id),squad:row.squad||[],mastery,xp:row.xp,coins:row.coins??0,rating:row.rating,wins:row.wins,losses:row.losses,streak:row.streak,bestStreak:row.best_streak,packs:row.packs,achievements:row.achievements||[],level:Math.floor(row.xp/250)+1,daily:{date:dateKey(daily.day),plays:daily.matches,wins:daily.wins,goals:daily.goals,midfielderGoals:daily.midfielder_goals,defensiveStops:daily.defensive_stops,spinClaimed:daily.spin_claimed,spinResult:daily.spin_result,claimed:daily.claimed_missions||[]}};
   }
   async function register(username,password){
     const clean=String(username||'').trim();
@@ -200,6 +202,9 @@ export async function createDatabase(cards){
       const claimed=Array.isArray(daily.claimed_missions)?daily.claimed_missions:[];
       const newlyCompleted=missions.filter(([id,done])=>done&&!claimed.includes(id));
       const bonusXp=newlyCompleted.reduce((sum,m)=>sum+m[2],0),xp=baseXp+bonusXp,newXp=oldXp+xp;
+      // Coins: the match result and goals, each newly completed mission, and each new Manager Level.
+      const levelsGained=Math.floor(newXp/250)-Math.floor(oldXp/250);
+      const coins=matchCoins(result)+COINS.mission*newlyCompleted.length+COINS.levelUp*Math.max(0,levelsGained);
       const ratingDelta=score,wins=row.wins+(won?1:0),losses=row.losses+(won?0:1),streak=won?row.streak+1:0,bestStreak=Math.max(row.best_streak,streak);
       const unlocked=await grantLevelCards(client,account.id,oldXp,newXp);
       const achievements=new Set(row.achievements||[]),newAchievements=[];
@@ -210,19 +215,63 @@ export async function createDatabase(cards){
       if(missions.every(([id,done])=>done||claimed.includes(id)))addAchievement('mission_hero');
       const newClaimed=[...claimed,...newlyCompleted.map(m=>m[0])];
       await client.query(`UPDATE fw_daily_progress SET matches=$2,wins=$3,goals=$4,midfielder_goals=$5,defensive_stops=$6,claimed_missions=$7::jsonb WHERE account_id=$1 AND day=$8`,[account.id,next.matches,next.wins,next.goals,next.midfielder_goals,next.defensive_stops,JSON.stringify(newClaimed),dateKey(daily.day)]);
-      await client.query(`UPDATE fw_ranked_profiles SET xp=$2,rating=greatest(0,rating+$3),wins=$4,losses=$5,streak=$6,best_streak=$7,achievements=$8::jsonb,updated_at=now() WHERE account_id=$1`,[account.id,newXp,ratingDelta,wins,losses,streak,bestStreak,JSON.stringify([...achievements])]);
+      await client.query(`UPDATE fw_ranked_profiles SET xp=$2,rating=greatest(0,rating+$3),wins=$4,losses=$5,streak=$6,best_streak=$7,achievements=$8::jsonb,coins=coins+$9,updated_at=now() WHERE account_id=$1`,[account.id,newXp,ratingDelta,wins,losses,streak,bestStreak,JSON.stringify([...achievements]),coins]);
       await client.query(`INSERT INTO fw_ranked_matches(account_id,match_id,won,score_for,score_against,goals,midfielder_goals,defensive_stops,mvp_card_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[account.id,matchId,won,result.scoreFor,result.scoreAgainst,result.goals,result.midfielderGoals,result.defensiveStops,result.mvpCardId||null]);
       for(const item of result.cardMastery||[]){
         await client.query(`INSERT INTO fw_card_mastery(account_id,card_id,xp,appearances,goals,defensive_stops) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(account_id,card_id) DO UPDATE SET xp=fw_card_mastery.xp+EXCLUDED.xp,appearances=fw_card_mastery.appearances+EXCLUDED.appearances,goals=fw_card_mastery.goals+EXCLUDED.goals,defensive_stops=fw_card_mastery.defensive_stops+EXCLUDED.defensive_stops,updated_at=now()`,[account.id,item.cardId,item.xp,item.appearances,item.goals,item.defensiveStops]);
       }
-      return {profile:await profileWith(client,account.id,account.username),reward:{match:matchId,won,xp,rating:ratingDelta,streak,unlocked,missions:newlyCompleted.map(m=>({id:m[0],name:m[3],xp:m[2]})),achievements:newAchievements,mvpCardId:result.mvpCardId||null}};
+      return {profile:await profileWith(client,account.id,account.username),reward:{match:matchId,won,xp,coins,rating:ratingDelta,streak,unlocked,missions:newlyCompleted.map(m=>({id:m[0],name:m[3],xp:m[2]})),achievements:newAchievements,mvpCardId:result.mvpCardId||null}};
+    });
+  }
+  // Shop: the catalogue, today's market and the player's balance.
+  async function shop(account){
+    const day=today();
+    const bought=await pool.query(`SELECT cards FROM fw_shop_purchases WHERE account_id=$1 AND day=$2 AND item LIKE 'market:%'`,[account.id,day]);
+    const boughtToday=new Set(bought.rows.flatMap(r=>(r.cards||[]).map(c=>c.id)));
+    return {day,packs:PACKS,market:dailyMarket(cards,day).map(m=>({...m,boughtToday:boughtToday.has(m.id)})),profile:await getProfile(account)};
+  }
+  // Spend coins inside one transaction: lock the profile, check the balance,
+  // record the purchase, then add the cards. Duplicates turn into coins.
+  async function spend(account,item,price,picks,client){
+    const p=await client.query('SELECT coins FROM fw_ranked_profiles WHERE account_id=$1 FOR UPDATE',[account.id]);
+    if(!p.rows[0])throw Error('Ranked profile was not found.');
+    if(p.rows[0].coins<price)throw new GameError(`You need ${(price-p.rows[0].coins).toLocaleString('en-US')} more coins for that. Play Ranked matches and complete missions to earn coins.`);
+    const own=await client.query('SELECT card_id FROM fw_cards WHERE account_id=$1',[account.id]);
+    const owned=new Set(own.rows.map(x=>x.card_id)),seen=new Set(),results=[];
+    let coinsBack=0;
+    for(const c of picks){
+      const duplicate=owned.has(c.id)||seen.has(c.id),tier=tierOf(c);seen.add(c.id);
+      if(duplicate)coinsBack+=tier.quickSell;
+      else await client.query(`INSERT INTO fw_cards(account_id,card_id,source) VALUES($1,$2,'shop') ON CONFLICT DO NOTHING`,[account.id,c.id]);
+      results.push({id:c.id,name:c.name,position:c.position,ovr:c.ovr,tier:tier.id,duplicate,coins:duplicate?tier.quickSell:0});
+    }
+    await client.query('UPDATE fw_ranked_profiles SET coins=coins-$2+$3,updated_at=now() WHERE account_id=$1',[account.id,price,coinsBack]);
+    await client.query('INSERT INTO fw_shop_purchases(account_id,item,price,cards,coins_back,day) VALUES($1,$2,$3,$4::jsonb,$5,$6)',[account.id,item,price,JSON.stringify(results.map(r=>({id:r.id,duplicate:r.duplicate}))),coinsBack,today()]);
+    return {cards:results,price,coinsBack};
+  }
+  async function buyPack(account,packId,random=Math.random){
+    const pack=packById(packId);if(!pack)throw new GameError('That pack is not in the shop.');
+    return transaction(async client=>{
+      const result=await spend(account,'pack:'+pack.id,pack.price,drawPack(pack,cards,random),client);
+      return {...result,pack:pack.id,profile:await profileWith(client,account.id,account.username)};
+    });
+  }
+  async function buyCard(account,cardId){
+    const day=today(),offer=dailyMarket(cards,day).find(m=>m.id===cardId);
+    if(!offer)throw new GameError('That player is not in today\'s market. The market changes every day.');
+    return transaction(async client=>{
+      await client.query('SELECT 1 FROM fw_ranked_profiles WHERE account_id=$1 FOR UPDATE',[account.id]);
+      const owned=await client.query('SELECT 1 FROM fw_cards WHERE account_id=$1 AND card_id=$2',[account.id,cardId]);
+      if(owned.rowCount)throw new GameError('You already own that player.');
+      const result=await spend(account,'market:'+cardId,offer.price,[cards.find(c=>c.id===cardId)],client);
+      return {...result,profile:await profileWith(client,account.id,account.username)};
     });
   }
   async function leaderboard(){
     const result=await pool.query(`SELECT a.username,p.rating,count(*) FILTER(WHERE m.won)::int AS wins,count(*) FILTER(WHERE NOT m.won)::int AS losses FROM fw_ranked_matches m JOIN fw_accounts a ON a.id=m.account_id JOIN fw_ranked_profiles p ON p.account_id=a.id WHERE m.created_at>=date_trunc('week',now()) GROUP BY a.id,a.username,p.rating ORDER BY wins DESC,p.rating DESC,count(*) DESC LIMIT 10`);
     return result.rows.map((x,i)=>({rank:i+1,username:x.username,rating:x.rating,wins:x.wins,losses:x.losses}));
   }
-  return {pool,register,login,session,logout,getProfile,setSquad,claimSpin,openPack,recordRankedResult,leaderboard,close:()=>pool.end()};
+  return {pool,register,login,session,logout,getProfile,setSquad,claimSpin,openPack,recordRankedResult,shop,buyPack,buyCard,leaderboard,close:()=>pool.end()};
 }
 
 export const dbInternals={starterCardIds,validSquad,achievementCatalog,dateKey,poolConnection};

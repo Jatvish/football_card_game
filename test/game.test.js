@@ -420,7 +420,7 @@ test('UI assets: the deal animation module is served and the page avoids inline 
   const html=await (await fetch(base+'/')).text();
   for(const id of ['inviteBanner','inviteName','inviteJoin','rankedExtras','rankedStakes'])assert.match(html,new RegExp(`id="${id}"`));
   // The Content-Security-Policy blocks inline style attributes, so templates must use classes.
-  for(const file of ['app.js','replay.js','deal.js','index.html'])assert.doesNotMatch(await (await fetch(base+'/'+file)).text(),/style="/,file);
+  for(const file of ['app.js','replay.js','deal.js','economy.js','walkout.js','index.html'])assert.doesNotMatch(await (await fetch(base+'/'+file)).text(),/style="/,file);
  }finally{await new Promise(resolve=>server.close(resolve))}
 });
 

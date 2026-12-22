@@ -1,5 +1,7 @@
 import {replayHTML,replayModel,abilityEffectHTML} from './replay.js';
 import {playDeal,alreadyDealt} from './deal.js';
+import {TIERS,PACKS,tierOf,slotOdds,formatCoins} from './economy.js';
+import {playWalkout} from './walkout.js';
 import {ABILITIES,ATTACK_ROLES,DEFENSE_ROLES,BALANCE,attack,defense,roleScore,dScore,gScore,lineups,validateLineup,evaluate,chemistryLinks,abilityOutlook} from './engine.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -37,7 +39,7 @@ function ensureProfile(){
 }
 function renderProfile(){
  const accountOut=$('accountLoggedOut'),accountIn=$('accountLoggedIn');
- if(accountOut)accountOut.hidden=!!accountUser;if(accountIn)accountIn.hidden=!accountUser;if($('rankedExtras'))$('rankedExtras').hidden=!accountUser;
+ if(accountOut)accountOut.hidden=!!accountUser;if(accountIn)accountIn.hidden=!accountUser;if($('rankedExtras'))$('rankedExtras').hidden=!accountUser;if($('coinBalance')){$('coinBalance').hidden=!accountUser;$('coinBalance').querySelector('b').textContent=formatCoins(profile?.coins)}if($('widgetCoins'))$('widgetCoins').textContent=formatCoins(profile?.coins);
  if($('accountName'))$('accountName').textContent=accountUser?.username||'';
  if($('accountNote'))$('accountNote').textContent=accountUser?'Your collection and Ranked progress are database-backed and follow your sign-in.':'Create an account to enable persistent Ranked play. Friendly matches remain available without an account.';
  if(!profile||!$('rankRating'))return;
@@ -205,6 +207,42 @@ async function start(practice=false,join=false,modeOverride=null,squad=null){
  try{const j=await api(join?'join':'create',{name:$('name').value,practice:vsAI,mode,difficulty:$('difficulty').value,squad,authToken:mode==='ranked'?authToken:undefined,code:$('joinCode').value.trim().toUpperCase()});code=j.code;token=j.token;storage.save();receive(j.state)}
  catch(e){toast(e.message)}finally{busy=false;document.querySelectorAll('#home button').forEach(b=>b.disabled=false);if(state)render()}
 }
+// ---- Shop: packs and the daily market, paid for with coins earned by playing ----
+let shopData=null,shopTab='packs',shopConfirm=null,shopBusy=false;
+const coin=n=>`<span class="coin-amount"><i aria-hidden="true"></i>${formatCoins(n)}</span>`;
+const tierLabel=id=>TIERS.find(t=>t.id===id)?.name||'';
+async function openShop(tab=shopTab){
+ shopTab=tab;
+ if(!authToken||!accountUser){openDialog('SHOP',`<div class="shop-signed-out"><h2>The transfer shop.</h2><p>Sign in to your club to spend coins on player packs and today's market. You earn coins by playing Ranked matches, finishing daily missions and levelling up.</p><button class="primary" data-shop="signin">Sign in or create a club →</button></div>`);return}
+ openDialog('SHOP',`<p class="section-note">Loading the shop…</p>`);
+ try{shopData=await api('shop',{authToken});profile=shopData.profile;renderProfile();renderShop()}catch(error){openDialog('SHOP',`<p class="callout">${esc(error.message)}</p>`)}
+}
+function shopCard(c,{price,owned,bought}={}){
+ const t=tierOf(c);
+ return `<div class="shop-card tier-${t.id}"><div class="shop-card-top"><b>${c.ovr}</b><small>${esc(c.position)}</small><span class="tier-chip">${t.name}</span></div><img src="${esc(c.photo.src)}" alt="" loading="lazy"><strong>${esc(c.name)}</strong><small class="shop-card-meta">${esc(c.nation)} · ${esc(ABILITIES[c.ability].name)}</small>${price!==undefined?`<button class="${owned||bought?'secondary':'primary'} shop-buy" data-shop="card" data-id="${c.id}" ${owned||bought||shopBusy||(profile?.coins??0)<price?'disabled':''}>${owned?'In your club':bought?'Bought today':shopConfirm==='card:'+c.id?'Tap to confirm':'Buy · '+formatCoins(price)}</button>`:''}</div>`;
+}
+function renderShop(){
+ if(!shopData||!$('detail').open)return;
+ const coins=profile?.coins??0;
+ const packs=PACKS.map(p=>{const odds=slotOdds(p,1),first=p.guarantee?slotOdds(p,0):null,short=coins<p.price,key='pack:'+p.id;
+  return `<article class="shop-pack pack-${p.id}"><div class="shop-pack-art"><b>FW</b><span>${esc(p.name.toUpperCase())}</span><small>${p.cards} PLAYER${p.cards>1?'S':''}</small></div><div class="shop-pack-info"><h3>${esc(p.name)}</h3><p>${esc(p.blurb)}</p><div class="odds">${Object.entries(odds).map(([t,v])=>`<span class="odds-row tier-${t}"><i></i>${tierLabel(t)}<b>${v}%</b></span>`).join('')}</div>${first?`<small class="section-note">First card: ${Object.entries(first).map(([t,v])=>tierLabel(t)+' '+v+'%').join(' · ')}</small>`:''}<button class="primary shop-buy" data-shop="pack" data-id="${p.id}" ${short||shopBusy?'disabled':''}>${shopConfirm===key?'Tap to confirm':'Buy · '+formatCoins(p.price)}</button>${short?`<small class="shop-short">${formatCoins(p.price-coins)} more coins needed</small>`:''}</div></article>`}).join('');
+ const market=shopData.market.map(m=>shopCard(db.cards.find(c=>c.id===m.id),{price:m.price,owned:profile.owned.includes(m.id),bought:m.boughtToday})).join('');
+ $('dialogTitle').textContent='SHOP';
+ $('dialogBody').innerHTML=`<div class="shop"><header class="shop-head"><div><p class="eyebrow">TRANSFER SHOP</p><h2>Build a better club.</h2></div><div class="shop-wallet"><small>YOUR COINS</small><b id="shopCoins">${coin(coins)}</b></div></header><div class="shop-tabs" role="tablist"><button role="tab" data-shop="tab" data-id="packs" aria-selected="${shopTab==='packs'}">Packs</button><button role="tab" data-shop="tab" data-id="market" aria-selected="${shopTab==='market'}">Daily market</button><button role="tab" data-shop="tab" data-id="earn" aria-selected="${shopTab==='earn'}">Earn coins</button></div>${shopTab==='packs'?`<div class="shop-packs">${packs}</div><p class="section-note">Packs can include players you already own. A duplicate is sold for you straight away: Gold 150, Elite 300, Legend 600, Icon 1,200 coins.</p>`:shopTab==='market'?`<p class="section-note">Six players, chosen fresh each day. Buy any you don't own yet.</p><div class="shop-market">${market}</div>`:`<div class="earn-list"><div><b>${coin(300)}</b><span>Win a Ranked match, plus ${coin(20)} for each goal</span></div><div><b>${coin(120)}</b><span>Lose a Ranked match, plus ${coin(20)} for each goal</span></div><div><b>${coin(75)}</b><span>Each daily mission you complete</span></div><div><b>${coin(250)}</b><span>Each new Manager Level</span></div><div><b>${coin(0)}</b><span>Leaving a Ranked match early</span></div></div><p class="section-note">Coins are earned by playing. Final Whistle has no real-money purchases.</p>`}</div>`;
+}
+async function shopBuy(kind,id){
+ const key=kind+':'+id;
+ if(shopConfirm!==key){shopConfirm=key;renderShop();setTimeout(()=>{if(shopConfirm===key){shopConfirm=null;renderShop()}},4000);return}
+ shopConfirm=null;shopBusy=true;renderShop();
+ try{
+  const result=await api(kind==='pack'?'shop/buy-pack':'shop/buy-card',{authToken,[kind]:id});
+  profile=result.profile;renderProfile();
+  if(kind==='card')shopData.market=shopData.market.map(m=>m.id===id?{...m,boughtToday:true}:m);
+  $('detail').close();
+  await playWalkout({title:kind==='pack'?PACKS.find(p=>p.id===id).name:'Market signing',items:result.cards,cards:db.cards,coinsBack:result.coinsBack});
+  shopBusy=false;openDialog('SHOP','');renderShop();
+ }catch(error){shopBusy=false;toast(error.message);renderShop()}
+}
 function rankedSquadDialog(){
  if(!profile)return;
  const labels={F:'Forwards',M:'Midfielders',D:'Defenders',G:'Goalkeepers'},counts={F:3,M:3,D:4,G:2};
@@ -271,9 +309,9 @@ function rankedReward(){
  const reward=profile?.latestReward;if(state.mode!=='ranked'||!reward||reward.match!==state.match)return '';
  const unlocked=(reward.unlocked||[]).map(id=>{const c=db.cards.find(x=>x.id===(typeof id==='string'?id:id.id));return c?`<div class="reward-card"><img src="${esc(c.photo.src)}" alt=""><span><b>${esc(c.name)}</b><small>${esc(c.position)} · ${c.ovr} OVR · NEW PLAYER</small></span></div>`:''}).join('');
  const mvp=db.cards.find(c=>c.id===reward.mvpCardId);
- const missions=(reward.missions||[]).map(m=>`<span class="mission complete">✓ ${esc(m.name)} · +${m.xp} XP</span>`).join('');
+ const missions=(reward.missions||[]).map(m=>`<span class="mission complete">✓ ${esc(m.name)} · +${m.xp} XP${reward.coins!==undefined?' · +75 coins':''}</span>`).join('');
  const achievements=(reward.achievements||[]).map(a=>`<span class="achievement"><b>🏅 ${esc(a.name)}</b><small>${esc(a.description)}</small></span>`).join('');
- return `<section class="rank-reward"><p class="eyebrow">RANKED MATCH REWARDS</p><div class="reward-numbers"><div><small>XP EARNED</small><b>+${reward.xp}</b></div><div><small>RATING CHANGE</small><b class="${reward.rating>=0?'positive':'negative'}">${reward.rating>0?'+':''}${reward.rating}</b></div><div><small>WIN STREAK</small><b>${profile.streak||0}</b></div></div>${mvp?`<h3>Player of the Match</h3><div class="mvp-card"><img src="${esc(mvp.photo.src)}" alt=""><span><b>${esc(mvp.name)}</b><small>${mvp.position} · ${mvp.ovr} OVR · MATCH MVP</small></span></div>`:''}${unlocked?`<h3>New players unlocked!</h3><div class="reward-cards">${unlocked}</div>`:'<p class="section-note">Keep playing ranked matches to earn XP and unlock more players for your collection.</p>'}${missions?`<h3>Daily missions completed</h3><div class="daily-missions">${missions}</div>`:''}${achievements?`<h3>New achievements</h3><div class="achievement-grid">${achievements}</div>`:''}<p class="section-note">Your collection, level, rating and match record are saved to your account.</p><button class="text-button" data-action="home">View your club and collection →</button></section>`;
+ return `<section class="rank-reward"><p class="eyebrow">RANKED MATCH REWARDS</p><div class="reward-numbers"><div><small>XP EARNED</small><b>+${reward.xp}</b></div>${reward.coins!==undefined?`<div><small>COINS EARNED</small><b class="coin-text">+${formatCoins(reward.coins)}</b></div>`:''}<div><small>RATING CHANGE</small><b class="${reward.rating>=0?'positive':'negative'}">${reward.rating>0?'+':''}${reward.rating}</b></div><div><small>WIN STREAK</small><b>${profile.streak||0}</b></div></div>${mvp?`<h3>Player of the Match</h3><div class="mvp-card"><img src="${esc(mvp.photo.src)}" alt=""><span><b>${esc(mvp.name)}</b><small>${mvp.position} · ${mvp.ovr} OVR · MATCH MVP</small></span></div>`:''}${unlocked?`<h3>New players unlocked!</h3><div class="reward-cards">${unlocked}</div>`:'<p class="section-note">Keep playing ranked matches to earn XP and unlock more players for your collection.</p>'}${missions?`<h3>Daily missions completed</h3><div class="daily-missions">${missions}</div>`:''}${achievements?`<h3>New achievements</h3><div class="achievement-grid">${achievements}</div>`:''}<p class="section-note">Your collection, level, rating and match record are saved to your account.</p><button class="text-button" data-action="home">View your club and collection →</button></section>`;
 }
 
 function ended(){const detail=state.mode==='penalties'?'Penalty shootout complete.':state.mode==='quick'?'Quick match complete. Your players can be used again in another match.': 'Tactical match complete. Every card completed its three uses.';const left=state.forfeit!==null&&state.forfeit!==undefined?`<div class="callout">${state.forfeit===state.you?'You left the match, so it counts as a loss.':esc(state.players[state.forfeit].name)+' left the match.'}</div>`:'';return `<div class="panel"><p class="eyebrow">FINAL WHISTLE</p><h2 class="result-title">${state.winner===state.you?'Victory is yours.':'A lesson for next time.'}</h2>${left}<p>${esc(state.players[state.winner].name)} wins ${state.mode==='penalties'?state.shootout.scores.join('–')+' on penalties':state.players.map(p=>p.score).join('–')+(state.shootout?' ('+state.shootout.scores.join('–')+' on penalties)':'')}. ${detail}</p>${rankedReward()}<div class="actions"><button class="primary" data-action="rematch" ${state.players[state.you].rematch||busy||left?'disabled':''}>${state.players[state.you].rematch?'Rematch requested · waiting':'Fresh squads. Play again →'}</button><button class="secondary" data-action="home">Back to dugout</button></div>${state.shootout?penaltyReplay()+penaltyHistory():''}</div>`}
@@ -424,7 +462,11 @@ $('match').addEventListener('change',e=>{
  if(e.target.dataset.marker!==undefined){marks[Number(e.target.dataset.marker)]=Number(e.target.value);render()}
 });
 $('dialogBody').addEventListener('click',e=>{const b=e.target.closest('[data-action="info"]');if(b)info(b.dataset.id)});
-$('closeDialog').onclick=()=>$('detail').close();$('libraryButton').onclick=()=>library();$('rulesButton').onclick=rules;
+$('dialogBody').addEventListener('click',e=>{const b=e.target.closest('[data-shop]');if(!b||b.disabled)return;const kind=b.dataset.shop;
+ if(kind==='tab'){shopTab=b.dataset.id;shopConfirm=null;renderShop();return}
+ if(kind==='signin'){$('detail').close();$('rankedPanel').scrollIntoView({behavior:'smooth',block:'start'});setTimeout(()=>$('accountUsername')?.focus(),400);return}
+ if(kind==='pack'||kind==='card')shopBuy(kind,b.dataset.id)});
+$('closeDialog').onclick=()=>$('detail').close();$('libraryButton').onclick=()=>library();$('shopButton').onclick=()=>openShop();$('coinBalance').onclick=()=>openShop();if($('openShopWidget'))$('openShopWidget').onclick=()=>openShop();$('rulesButton').onclick=rules;
 $('dialogBody').addEventListener('change',e=>{if(!e.target.matches('[data-rank-select]'))return;const cat=e.target.dataset.category,required={F:3,M:3,D:4,G:2}[cat],selected=[...document.querySelectorAll(`[data-rank-select][data-category="${cat}"]:checked`)];if(selected.length>required){e.target.checked=false;toast(`Choose exactly ${required} ${cat==='G'?'goalkeepers':cat==='D'?'defenders':cat==='F'?'forwards':'midfielders'}.`)}refreshRankPickerCounts()});
 $('dialogBody').addEventListener('click',async e=>{if(e.target.id==='cancelRankSquad'){$('detail').close();return}if(e.target.id==='saveRankSquad'){const ids=[...document.querySelectorAll('[data-rank-select]:checked')].map(x=>x.dataset.rankSelect);if(!validRankSquad(ids,profile.owned)){toast('Choose exactly 3 forwards, 3 midfielders, 4 defenders and 2 goalkeepers.');return}try{const saved=await api('profile/squad',{authToken,squad:ids});profile=saved.profile;renderProfile();$('detail').close();toast('Ranked squad saved to your account.')}catch(error){toast(error.message)}}if(e.target.id==='dailyRewardDone'||e.target.id==='packDone')$('detail').close()});
 $('create').onclick=()=>start(false,false);$('join').onclick=()=>start(false,true);$('practice').onclick=()=>start(true,false);$('editRankedSquad').onclick=rankedSquadDialog;$('rankedPlay').onclick=startRanked;$('signIn').onclick=()=>authAction('login');$('register').onclick=()=>authAction('register');$('signOut').onclick=signOut;$('spinDaily').onclick=spinDaily;$('openPack').onclick=openPlayerPack;

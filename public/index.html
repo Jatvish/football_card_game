@@ -15,7 +15,9 @@
 </span>
 </a>
 <nav aria-label="Main navigation">
+<button class="quiet" id="shopButton">Shop</button>
 <button class="quiet" id="libraryButton">Player collection</button>
+<button class="coin-balance" id="coinBalance" hidden aria-label="Your coins. Open the shop"><i aria-hidden="true"></i><b>0</b></button>
 <button class="quiet" id="rulesButton">How to play</button>
 <span class="live">
 <i>
@@ -105,6 +107,10 @@
   <section class="club-widget daily-reward-widget">
    <div><p class="eyebrow">DAILY REWARD</p><h3>Spin the wheel.</h3><p>Tap to open the full-size wheel, see every prize and its odds, then watch it land on your server-selected reward. XP moves your Manager Level toward a new player unlock.</p></div>
    <div class="spin-area"><div class="spin-wheel" id="dailyWheel" aria-hidden="true"><span>FW</span></div><button class="primary" id="spinDaily">Spin daily reward</button><p id="spinResult" class="section-note" aria-live="polite">One spin available each day.</p></div>
+  </section>
+  <section class="club-widget shop-widget">
+   <div><p class="eyebrow">TRANSFER SHOP</p><h3>Spend your coins.</h3><p>Buy Standard, Premium and Icon packs, or sign a player from today's market. Coins come from Ranked matches, missions and new levels.</p></div>
+   <div class="shop-widget-side"><small>YOUR COINS</small><b class="coin-amount"><i aria-hidden="true"></i><span id="widgetCoins">0</span></b><button class="primary" id="openShopWidget">Open the shop →</button></div>
   </section>
   <section class="club-widget pack-widget">
    <div><p class="eyebrow">PLAYER PACKS</p><h3>Grow your collection.</h3><p>Open a pack to reveal up to three players you don't own yet. Higher-rated cards are rarer.</p></div>

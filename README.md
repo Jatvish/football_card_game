@@ -27,6 +27,21 @@ Choose **Quick Match** (6 possessions, 2 uses per card and no forced rotation), 
 - Three Coach AI difficulties (Rookie, Pro, Legend) that differ in lineup choice, ability arming and marking, simplified match result summaries with expandable calculations, illustrated goal/save/block replays, visible ability bonuses above the player in the replay and result lineup, match journal, searchable collection, attribute/ability inspector, chemistry explanations, lineup suggestions, rematches, mobile layout and reconnect handling.
 - Database-backed Ranked Club: account registration/sign-in, a 12-card starter collection, owned-card squad management (3 F / 3 M / 4 D / 2 GK), XP and manager levels, rating, win/loss record, win streaks, daily missions, daily prize wheel, player packs with animated three-card reveals, collection completion achievements, weekly leaderboard, Player of the Match, and per-card mastery XP/levels from appearances, goals, defensive stops and successful abilities.
 
+## Coins and the shop
+
+Signed-in managers earn coins by playing: 300 for a Ranked win or 120 for a loss, plus 20 per goal, 75 for each daily mission and 250 for each new Manager Level. Leaving a Ranked match early earns nothing. New and existing accounts start with 1,000 coins. There are no real-money purchases.
+
+The shop (header button, coin balance or the club panel) sells three packs and a daily market. Prices, tiers and odds live in `public/economy.js`, which the server uses to charge and draw and the browser uses to display.
+
+- Tiers by OVR: Icon 97+, Legend 96, Elite 94–95, Gold up to 93.
+- Standard Pack (1,200): three players, 60% Gold, 30% Elite, 8% Legend, 2% Icon per card.
+- Premium Pack (3,000): four players, the first one Elite or better.
+- Icon Pack (7,500): one player, 75% Legend, 25% Icon.
+- Daily market: six players chosen from the date, always including a Legend or Icon, priced by tier (Gold 1,500, Elite 3,000, Legend 6,000, Icon 12,000). Players you own can't be bought.
+- Duplicates from packs are sold automatically: Gold 150, Elite 300, Legend 600, Icon 1,200.
+
+Purchases run in one database transaction that locks the profile, so two purchases at once can't spend the same coins twice. Every purchase is recorded in `fw_shop_purchases`. Opening a pack plays a reveal in the colour of the best card, with the best card turned over last.
+
 ## Scoring contract
 
 `public/engine.js` is the pure shared rules implementation. Browser previews and the server use the same functions. The server validates and resolves every action.

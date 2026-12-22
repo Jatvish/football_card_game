@@ -1,0 +1,76 @@
+// Runs against a real PostgreSQL database when TEST_DATABASE_URL is set, for example
+// TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/fwtest npm test
+// Without it these tests are skipped.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createDatabase} from '../database.js';
+import {GameError} from '../public/engine.js';
+import {COINS,PACKS,dailyMarket,tierOf} from '../public/economy.js';
+
+const url=process.env.TEST_DATABASE_URL;
+const cards=JSON.parse(await readFile(new URL('../data/players.json',import.meta.url),'utf8')).cards;
+const skip=!url&&'TEST_DATABASE_URL is not set';
+const name=()=>'t'+Math.random().toString(36).slice(2,12);
+let store;
+test.before(async()=>{if(url){store=await createDatabase(cards,url);await createDatabase(cards,url).then(s=>s.close())}});
+test.after(async()=>{await store?.close()});
+
+test('new accounts start with coins and see three packs and a six-card market',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1');assert.equal(reg.profile.coins,COINS.start);
+ const account=await store.session(reg.token),shop=await store.shop(account);
+ assert.equal(shop.packs.length,PACKS.length);assert.equal(shop.market.length,6);
+ assert.ok(shop.market.some(m=>cards.find(c=>c.id===m.id).ovr>=96));
+});
+test('buying a pack spends coins, adds new cards and turns duplicates into coins',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ await store.pool.query('UPDATE fw_ranked_profiles SET coins=20000 WHERE account_id=$1',[account.id]);
+ // Own every card except one Icon. Tiers are listed best first, so a roll near 1 draws Gold
+ // and near 0 draws Icon; an all-Gold draw is then all duplicates.
+ const icon=cards.find(c=>tierOf(c).id==='icon');
+ for(const c of cards)if(c.id!==icon.id)await store.pool.query(`INSERT INTO fw_cards(account_id,card_id) VALUES($1,$2) ON CONFLICT DO NOTHING`,[account.id,c.id]);
+ const first=await store.buyPack(account,'standard',()=>0.99);
+ assert.equal(first.cards.length,3);assert.equal(new Set(first.cards.map(c=>c.id)).size,3,'no card twice in one pack');
+ assert.ok(first.cards.every(c=>c.duplicate&&c.tier==='gold'&&c.coins===150));
+ assert.equal(first.profile.coins,20000-1200+450);
+ const second=await store.buyPack(account,'icon',()=>0.01),got=second.cards[0];
+ assert.equal(got.tier,'icon');assert.equal(got.duplicate,got.id!==icon.id);
+ assert.equal(second.profile.coins,20000-1200+450-7500+(got.duplicate?1200:0));
+ assert.ok(second.profile.owned.includes(got.id));
+ const log=await store.pool.query('SELECT item,price,coins_back FROM fw_shop_purchases WHERE account_id=$1 ORDER BY id',[account.id]);
+ assert.deepEqual(log.rows.map(r=>[r.item,r.price,r.coins_back]),[['pack:standard',1200,450],['pack:icon',7500,got.duplicate?1200:0]]);
+});
+test('purchases are refused without enough coins and for unknown packs',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ await assert.rejects(store.buyPack(account,'icon'),e=>e instanceof GameError&&/more coins/.test(e.message));
+ await assert.rejects(store.buyPack(account,'free-stuff'),e=>e instanceof GameError);
+ assert.equal((await store.getProfile(account)).coins,COINS.start,'nothing was charged');
+});
+test('the daily market sells each player once, and never one you own',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ await store.pool.query('UPDATE fw_ranked_profiles SET coins=100000 WHERE account_id=$1',[account.id]);
+ const shop=await store.shop(account),offer=shop.market.find(m=>!reg.profile.owned.includes(m.id));
+ const bought=await store.buyCard(account,offer.id);
+ assert.equal(bought.profile.coins,100000-offer.price);assert.ok(bought.profile.owned.includes(offer.id));
+ await assert.rejects(store.buyCard(account,offer.id),/already own/);
+ const notToday=cards.find(c=>!shop.market.some(m=>m.id===c.id));
+ await assert.rejects(store.buyCard(account,notToday.id),/not in today's market/);
+ assert.equal((await store.shop(account)).market.find(m=>m.id===offer.id).boughtToday,true);
+});
+test('two purchases at once cannot spend the same coins twice',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ await store.pool.query('UPDATE fw_ranked_profiles SET coins=1500 WHERE account_id=$1',[account.id]);
+ const results=await Promise.allSettled([store.buyPack(account,'standard'),store.buyPack(account,'standard')]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ const coins=(await store.getProfile(account)).coins;assert.ok(coins>=300&&coins<1500,'charged exactly once');
+});
+test('Ranked results pay coins for the result, goals and missions, but not for a forfeit',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ const base={scoreFor:2,scoreAgainst:1,goals:2,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
+ const win=await store.recordRankedResult(account,'m1',{...base,won:true,ratingDelta:16});
+ const missions=win.reward.missions.length;
+ assert.equal(win.reward.coins,COINS.rankedWin+2*COINS.perGoal+COINS.mission*missions);
+ assert.equal(win.profile.coins,COINS.start+win.reward.coins);
+ const quit=await store.recordRankedResult(account,'m2',{...base,won:false,forfeit:true,goals:0,ratingDelta:-12});
+ assert.equal(quit.reward.coins,0);
+});

@@ -288,7 +288,7 @@ export function createApp(options={}){
     if(req.method!=='POST')return json(res,405,{error:'Use POST.'});
     if(req.headers.origin){let host=null;try{host=new URL(req.headers.origin).host}catch{}if(host!==req.headers.host)return json(res,403,{error:'Cross-origin request rejected.'})}
     const b=await body(req);
-    if(path==='/api/auth/register'||path==='/api/auth/login'||path==='/api/auth/me'||path==='/api/auth/logout'||path==='/api/profile/squad'||path==='/api/rewards/spin'||path==='/api/rewards/open-pack'||path==='/api/leaderboard'){
+    if(path==='/api/auth/register'||path==='/api/auth/login'||path==='/api/auth/me'||path==='/api/auth/logout'||path==='/api/profile/squad'||path==='/api/rewards/spin'||path==='/api/rewards/open-pack'||path==='/api/leaderboard'||path.startsWith('/api/shop')){
      if(!store)return json(res,503,{error:'Account and Ranked features need a PostgreSQL database. Add DATABASE_URL in your Render environment settings.'});
      const ip=clientIp(req);
      if(path==='/api/auth/register'){
@@ -310,6 +310,10 @@ export function createApp(options={}){
      if(path==='/api/rewards/spin')return json(res,200,await store.claimSpin(account));
      if(path==='/api/rewards/open-pack')return json(res,200,await store.openPack(account));
      if(path==='/api/leaderboard')return json(res,200,{leaderboard:await store.leaderboard()});
+     if(path==='/api/shop')return json(res,200,await store.shop(account));
+     if(path==='/api/shop/buy-pack')return json(res,200,await store.buyPack(account,String(b.pack||'')));
+     if(path==='/api/shop/buy-card')return json(res,200,await store.buyCard(account,String(b.card||'')));
+     return json(res,404,{error:'Unknown action.'});
     }
     if(path==='/api/create'){
      if(!limits.hit('create:'+clientIp(req),30,60000)||rooms.size>=1000)return json(res,429,{error:'Room limit reached. Try again shortly.'});
@@ -365,7 +369,7 @@ export function createApp(options={}){
     runBot(r);persistInBackground(r,store);return json(res,200,snapshot(r,idx));
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Method not allowed.'});
-   const file=path==='/'?'index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','deal.js','styles.css'].includes(file))return json(res,404,{error:'Not found.'});
+   const file=path==='/'?'index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','deal.js','economy.js','walkout.js','styles.css'].includes(file))return json(res,404,{error:'Not found.'});
    const bytes=await readFile(join(root,'public',file));res.writeHead(200,{'Content-Type':file.endsWith('.webp')?'image/webp':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':photo?'public, max-age=86400':'no-cache'});res.end(req.method==='HEAD'?undefined:bytes);
   }catch(e){
    // Only messages written for players are sent back. Anything unexpected is
