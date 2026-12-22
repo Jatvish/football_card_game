@@ -1,7 +1,7 @@
 import {createHash,randomBytes,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {GameError} from './public/engine.js';
-import {COINS,PACKS,packById,drawPack,dailyMarket,tierOf,matchCoins,masteryLevel,trainingCost,divisionFor,promotionCoins,WEEKLY,weekStart,daysLeftInWeek} from './public/economy.js';
+import {COINS,PACKS,packById,drawPack,dailyMarket,tierOf,matchCoins,masteryLevel,trainingCost,divisionFor,promotionCoins,WEEKLY,weekStart,daysLeftInWeek,ACHIEVEMENTS,achievementById,TIERS} from './public/economy.js';
 import {readdir} from 'node:fs/promises';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -23,14 +23,7 @@ const validSquad=(ids,owned,cards)=>{
   const counts=Object.fromEntries(['F','M','D','G'].map(cat=>[cat,ids.filter(id=>cards.find(c=>c.id===id)?.category===cat).length]));
   return counts.F===3&&counts.M===3&&counts.D===4&&counts.G===2;
 };
-const achievementCatalog={
-  first_win:{name:'First Whistle',description:'Win your first ranked match.'},
-  streak_3:{name:'On a Roll',description:'Win three ranked matches in a row.'},
-  wins_10:{name:'Club Regular',description:'Win ten ranked matches.'},
-  collection_25:{name:'Scout Network',description:'Unlock 25 different player cards.'},
-  collection_50:{name:'Full Album',description:'Collect all 50 player cards.'},
-  mission_hero:{name:'Mission Hero',description:'Complete all daily missions in one day.'}
-};
+const achievementCatalog=Object.fromEntries(ACHIEVEMENTS.map(({id,name,description,coins})=>[id,{name,description,coins}]));
 
 // TLS settings for the Postgres pool. The server certificate is always verified
 // (hostname and chain) whenever TLS is used. Neon and most hosted providers use a
@@ -211,20 +204,22 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
       const unlocked=await grantLevelCards(client,account.id,oldXp,newXp);
       const achievements=new Set(row.achievements||[]),newAchievements=[];
       const addAchievement=id=>{if(!achievements.has(id)){achievements.add(id);newAchievements.push({id,...achievementCatalog[id]})}};
-      if(wins>=1)addAchievement('first_win');if(streak>=3)addAchievement('streak_3');if(wins>=10)addAchievement('wins_10');
-      const ownCount=await client.query('SELECT count(*)::int AS count FROM fw_cards WHERE account_id=$1',[account.id]);
-      if(ownCount.rows[0].count>=25)addAchievement('collection_25');if(ownCount.rows[0].count>=50)addAchievement('collection_50');
+      if(wins>=1)addAchievement('first_win');if(streak>=3)addAchievement('streak_3');if(wins>=10)addAchievement('wins_10');if(wins>=50)addAchievement('wins_50');
+      if(!result.forfeit&&result.goals>=3)addAchievement('hat_trick');if(won&&!result.forfeit&&result.scoreAgainst===0)addAchievement('clean_sheet');if(bestAfter<=1)addAchievement('division_1');
+      for(const id of await clubMilestones(client,account.id))addAchievement(id);
+
       if(missions.every(([id,done])=>done||claimed.includes(id)))addAchievement('mission_hero');
+      const achievementCoins=newAchievements.reduce((n,a)=>n+(a.coins||0),0);
       const newClaimed=[...claimed,...newlyCompleted.map(m=>m[0])];
       await client.query(`UPDATE fw_daily_progress SET matches=$2,wins=$3,goals=$4,midfielder_goals=$5,defensive_stops=$6,claimed_missions=$7::jsonb WHERE account_id=$1 AND day=$8`,[account.id,next.matches,next.wins,next.goals,next.midfielder_goals,next.defensive_stops,JSON.stringify(newClaimed),dateKey(daily.day)]);
-      await client.query(`UPDATE fw_ranked_profiles SET xp=$2,rating=greatest(0,rating+$3),wins=$4,losses=$5,streak=$6,best_streak=$7,achievements=$8::jsonb,coins=coins+$9,best_division=$10,updated_at=now() WHERE account_id=$1`,[account.id,newXp,ratingDelta,wins,losses,streak,bestStreak,JSON.stringify([...achievements]),coins,bestAfter]);
+      await client.query(`UPDATE fw_ranked_profiles SET xp=$2,rating=greatest(0,rating+$3),wins=$4,losses=$5,streak=$6,best_streak=$7,achievements=$8::jsonb,coins=coins+$9,best_division=$10,updated_at=now() WHERE account_id=$1`,[account.id,newXp,ratingDelta,wins,losses,streak,bestStreak,JSON.stringify([...achievements]),coins+achievementCoins,bestAfter]);
       await client.query(`INSERT INTO fw_ranked_matches(account_id,match_id,won,score_for,score_against,goals,midfielder_goals,defensive_stops,mvp_card_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[account.id,matchId,won,result.scoreFor,result.scoreAgainst,result.goals,result.midfielderGoals,result.defensiveStops,result.mvpCardId||null]);
       // Weekly events count finished matches only (a forfeit counts nothing).
       if(!result.forfeit)await client.query(`INSERT INTO fw_weekly_progress(account_id,week,matches,wins,goals,clean_sheets) VALUES($1,$2,1,$3,$4,$5) ON CONFLICT(account_id,week) DO UPDATE SET matches=fw_weekly_progress.matches+1,wins=fw_weekly_progress.wins+EXCLUDED.wins,goals=fw_weekly_progress.goals+EXCLUDED.goals,clean_sheets=fw_weekly_progress.clean_sheets+EXCLUDED.clean_sheets`,[account.id,weekStart(today()),won?1:0,result.goals||0,result.scoreAgainst===0?1:0]);
       for(const item of result.cardMastery||[]){
         await client.query(`INSERT INTO fw_card_mastery(account_id,card_id,xp,appearances,goals,defensive_stops) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(account_id,card_id) DO UPDATE SET xp=fw_card_mastery.xp+EXCLUDED.xp,appearances=fw_card_mastery.appearances+EXCLUDED.appearances,goals=fw_card_mastery.goals+EXCLUDED.goals,defensive_stops=fw_card_mastery.defensive_stops+EXCLUDED.defensive_stops,updated_at=now()`,[account.id,item.cardId,item.xp,item.appearances,item.goals,item.defensiveStops]);
       }
-      return {profile:await profileWith(client,account.id,account.username),reward:{match:matchId,won,xp,coins,promotion:promotion?{coins:promotion,division:division.name}:null,division:division.name,rating:ratingDelta,streak,unlocked,missions:newlyCompleted.map(m=>({id:m[0],name:m[3],xp:m[2]})),achievements:newAchievements,mvpCardId:result.mvpCardId||null}};
+      return {profile:await profileWith(client,account.id,account.username),reward:{match:matchId,won,xp,coins:coins+achievementCoins,achievementCoins,promotion:promotion?{coins:promotion,division:division.name}:null,division:division.name,rating:ratingDelta,streak,unlocked,missions:newlyCompleted.map(m=>({id:m[0],name:m[3],xp:m[2]})),achievements:newAchievements,mvpCardId:result.mvpCardId||null}};
     });
   }
   // Shop: the catalogue, today's market and the player's balance.
@@ -257,7 +252,8 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
     const pack=packById(packId);if(!pack)throw new GameError('That pack is not in the shop.');
     return transaction(async client=>{
       const result=await spend(account,'pack:'+pack.id,pack.price,drawPack(pack,cards,random),client);
-      return {...result,pack:pack.id,profile:await profileWith(client,account.id,account.username)};
+      const achievements=await awardMilestones(client,account.id);
+      return {...result,pack:pack.id,achievements,profile:await profileWith(client,account.id,account.username)};
     });
   }
   async function buyCard(account,cardId){
@@ -268,8 +264,27 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
       const owned=await client.query('SELECT 1 FROM fw_cards WHERE account_id=$1 AND card_id=$2',[account.id,cardId]);
       if(owned.rowCount)throw new GameError('You already own that player.');
       const result=await spend(account,'market:'+cardId,offer.price,[cards.find(c=>c.id===cardId)],client);
-      return {...result,profile:await profileWith(client,account.id,account.username)};
+      const achievements=await awardMilestones(client,account.id);
+      return {...result,achievements,profile:await profileWith(client,account.id,account.username)};
     });
+  }
+  // Club milestones that can be reached outside a match: collection size, an Icon, a trained player.
+  async function clubMilestones(client,accountId){
+    const own=await client.query('SELECT card_id FROM fw_cards WHERE account_id=$1',[accountId]),ids=own.rows.map(r=>r.card_id),out=[];
+    const iconMin=TIERS.find(t=>t.id==='icon').min;
+    if(ids.length>=25)out.push('collection_25');if(ids.length>=cards.length)out.push('collection_50');
+    if(ids.some(id=>(cards.find(c=>c.id===id)?.ovr||0)>=iconMin))out.push('first_icon');
+    const m=await client.query('SELECT max(xp)::int AS xp FROM fw_card_mastery WHERE account_id=$1',[accountId]);if(masteryLevel(m.rows[0].xp||0)>=4)out.push('trainer');
+    return out;
+  }
+  // Award any milestones newly reached after a purchase, training or event claim; pays their coins.
+  async function awardMilestones(client,accountId){
+    const p=await client.query('SELECT achievements FROM fw_ranked_profiles WHERE account_id=$1 FOR UPDATE',[accountId]);
+    const have=new Set(p.rows[0]?.achievements||[]),fresh=(await clubMilestones(client,accountId)).filter(id=>!have.has(id));
+    if(!fresh.length)return [];
+    const coins=fresh.reduce((n,id)=>n+(achievementById(id)?.coins||0),0);
+    await client.query('UPDATE fw_ranked_profiles SET achievements=$2::jsonb,coins=coins+$3,updated_at=now() WHERE account_id=$1',[accountId,JSON.stringify([...have,...fresh]),coins]);
+    return fresh.map(id=>({id,...achievementCatalog[id]}));
   }
   // Weekly events: progress on each objective and which rewards were claimed.
   function weeklyView(row,day){
@@ -296,7 +311,8 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
         await client.query('INSERT INTO fw_shop_purchases(account_id,item,price,coins_back,day) VALUES($1,$2,0,$3,$4)',[account.id,'event:'+id,objective.reward.coins,day]);
       }
       const after=await client.query('SELECT * FROM fw_weekly_progress WHERE account_id=$1 AND week=$2',[account.id,week]);
-      return {...result,objective:id,coins:objective.reward.coins||0,...weeklyView(after.rows[0],day),profile:await profileWith(client,account.id,account.username)};
+      const achievements=await awardMilestones(client,account.id);
+      return {...result,achievements,objective:id,coins:objective.reward.coins||0,...weeklyView(after.rows[0],day),profile:await profileWith(client,account.id,account.username)};
     });
   }
   // Training: raise an owned card's mastery by one level for coins.
@@ -315,14 +331,23 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
       await client.query(`INSERT INTO fw_card_mastery(account_id,card_id,xp) VALUES($1,$2,$3) ON CONFLICT(account_id,card_id) DO UPDATE SET xp=fw_card_mastery.xp+EXCLUDED.xp,updated_at=now()`,[account.id,cardId,gain]);
       await client.query('UPDATE fw_ranked_profiles SET coins=coins-$2,updated_at=now() WHERE account_id=$1',[account.id,cost]);
       await client.query('INSERT INTO fw_shop_purchases(account_id,item,price,cards,day) VALUES($1,$2,$3,$4::jsonb,$5)',[account.id,'train:'+cardId,cost,JSON.stringify([{id:cardId,level:level+1}]),today()]);
-      return {card:cardId,level:level+1,cost,profile:await profileWith(client,account.id,account.username)};
+      const achievements=await awardMilestones(client,account.id);
+      return {card:cardId,level:level+1,cost,achievements,profile:await profileWith(client,account.id,account.username)};
     });
+  }
+  // All-time table: every manager who has played Ranked, by rating, plus where the caller stands.
+  async function allTimeLeaderboard(account){
+    const ranked=`SELECT a.id,a.username,p.rating,p.wins,p.losses,p.best_division,rank() OVER (ORDER BY p.rating DESC,p.wins DESC) AS rank FROM fw_ranked_profiles p JOIN fw_accounts a ON a.id=p.account_id WHERE p.wins+p.losses>0`;
+    const top=await pool.query(`SELECT * FROM (${ranked}) t ORDER BY rank,username LIMIT 25`);
+    const me=account?await pool.query(`SELECT * FROM (${ranked}) t WHERE id=$1`,[account.id]):{rows:[]};
+    const row=x=>({rank:Number(x.rank),username:x.username,rating:x.rating,wins:x.wins,losses:x.losses});
+    return {leaderboard:top.rows.map(row),you:me.rows[0]?row(me.rows[0]):null};
   }
   async function leaderboard(){
     const result=await pool.query(`SELECT a.username,p.rating,count(*) FILTER(WHERE m.won)::int AS wins,count(*) FILTER(WHERE NOT m.won)::int AS losses FROM fw_ranked_matches m JOIN fw_accounts a ON a.id=m.account_id JOIN fw_ranked_profiles p ON p.account_id=a.id WHERE m.created_at>=date_trunc('week',now()) GROUP BY a.id,a.username,p.rating ORDER BY wins DESC,p.rating DESC,count(*) DESC LIMIT 10`);
     return result.rows.map((x,i)=>({rank:i+1,username:x.username,rating:x.rating,wins:x.wins,losses:x.losses}));
   }
-  return {pool,register,login,session,logout,getProfile,setSquad,claimSpin,openPack,recordRankedResult,shop,buyPack,buyCard,trainCard,weekly,claimWeekly,leaderboard,close:()=>pool.end()};
+  return {pool,register,login,session,logout,getProfile,setSquad,claimSpin,openPack,recordRankedResult,shop,buyPack,buyCard,trainCard,weekly,claimWeekly,leaderboard,allTimeLeaderboard,close:()=>pool.end()};
 }
 
 // Rating change for a result, matching the score used in recordRankedResult.

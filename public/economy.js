@@ -119,3 +119,26 @@ export function daysLeftInWeek(day) {
   const back = (new Date(day + 'T00:00:00Z').getUTCDay() + 6) % 7;
   return 7 - back;
 }
+
+// Achievements: each pays a one-off coin reward the first time it is earned.
+export const ACHIEVEMENTS = [
+  {id: 'first_win', name: 'First Whistle', description: 'Win your first Ranked match.', coins: 200, goal: p => [p.wins, 1]},
+  {id: 'clean_sheet', name: 'Shut Out', description: 'Win a Ranked match without conceding.', coins: 250},
+  {id: 'hat_trick', name: 'Hat-trick Hero', description: 'Score three or more goals in one Ranked match.', coins: 300},
+  {id: 'streak_3', name: 'On a Roll', description: 'Win three Ranked matches in a row.', coins: 400, goal: p => [p.bestStreak, 3]},
+  {id: 'mission_hero', name: 'Mission Hero', description: 'Complete every daily mission in one day.', coins: 300},
+  {id: 'trainer', name: 'Head Coach', description: 'Train a player to level 4.', coins: 300, goal: p => [Math.max(1, ...Object.values(p.mastery || {}).map(m => m.level || 1)), 4]},
+  {id: 'first_icon', name: 'Icon Signing', description: 'Own an Icon card.', coins: 500},
+  {id: 'wins_10', name: 'Club Regular', description: 'Win ten Ranked matches.', coins: 800, goal: p => [p.wins, 10]},
+  {id: 'collection_25', name: 'Scout Network', description: 'Own 25 different player cards.', coins: 1000, goal: p => [p.owned?.length || 0, 25]},
+  {id: 'division_1', name: 'Top Flight', description: 'Reach Division 1 in Ranked.', coins: 2000},
+  {id: 'wins_50', name: 'Club Legend', description: 'Win fifty Ranked matches.', coins: 2500, goal: p => [p.wins, 50]},
+  {id: 'collection_50', name: 'Full Album', description: 'Collect all 50 player cards.', coins: 3000, goal: p => [p.owned?.length || 0, 50]}
+];
+export const achievementById = id => ACHIEVEMENTS.find(a => a.id === id);
+// Progress toward an achievement for display, as [current, target], or null when it has no count.
+export function achievementProgress(a, profile) {
+  if (!a.goal || !profile) return null;
+  const [have, need] = a.goal(profile);
+  return [Math.min(have || 0, need), need];
+}

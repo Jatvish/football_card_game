@@ -13,6 +13,7 @@ const cards=JSON.parse(await readFile(new URL('../data/players.json',import.meta
 const skip=!url&&'TEST_DATABASE_URL is not set';
 const name=()=>'t'+Math.random().toString(36).slice(2,12);
 let store;
+const ach=r=>(r.achievements||[]).reduce((n,a)=>n+a.coins,0);
 test.before(async()=>{if(url){store=await createDatabase(cards,url);await createDatabase(cards,url).then(s=>s.close())}});
 test.after(async()=>{await store?.close()});
 
@@ -32,10 +33,12 @@ test('buying a pack spends coins, adds new cards and turns duplicates into coins
  const first=await store.buyPack(account,'standard',()=>0.99);
  assert.equal(first.cards.length,3);assert.equal(new Set(first.cards.map(c=>c.id)).size,3,'no card twice in one pack');
  assert.ok(first.cards.every(c=>c.duplicate&&c.tier==='gold'&&c.coins===150));
- assert.equal(first.profile.coins,20000-1200+450);
+ assert.deepEqual(first.achievements.map(a=>a.id).sort(),['collection_25','first_icon'],'milestones reached by owning the cards pay once');
+ assert.equal(first.profile.coins,20000-1200+450+ach(first));
  const second=await store.buyPack(account,'icon',()=>0.01),got=second.cards[0];
  assert.equal(got.tier,'icon');assert.equal(got.duplicate,got.id!==icon.id);
- assert.equal(second.profile.coins,20000-1200+450-7500+(got.duplicate?1200:0));
+ assert.equal(second.achievements.map(a=>a.id).join(),got.duplicate?'':'collection_50');
+ assert.equal(second.profile.coins,20000-1200+450+ach(first)-7500+(got.duplicate?1200:0)+ach(second));
  assert.ok(second.profile.owned.includes(got.id));
  const log=await store.pool.query('SELECT item,price,coins_back FROM fw_shop_purchases WHERE account_id=$1 ORDER BY id',[account.id]);
  assert.deepEqual(log.rows.map(r=>[r.item,r.price,r.coins_back]),[['pack:standard',1200,450],['pack:icon',7500,got.duplicate?1200:0]]);
@@ -51,7 +54,7 @@ test('the daily market sells each player once, and never one you own',{skip},asy
  await store.pool.query('UPDATE fw_ranked_profiles SET coins=100000 WHERE account_id=$1',[account.id]);
  const shop=await store.shop(account),offer=shop.market.find(m=>!reg.profile.owned.includes(m.id));
  const bought=await store.buyCard(account,offer.id);
- assert.equal(bought.profile.coins,100000-offer.price);assert.ok(bought.profile.owned.includes(offer.id));
+ assert.equal(bought.profile.coins,100000-offer.price+ach(bought));assert.ok(bought.profile.owned.includes(offer.id));
  await assert.rejects(store.buyCard(account,offer.id),/already own/);
  const notToday=cards.find(c=>!shop.market.some(m=>m.id===c.id));
  await assert.rejects(store.buyCard(account,notToday.id),/not in today's market/);
@@ -69,7 +72,8 @@ test('Ranked results pay coins for the result, goals and missions, but not for a
  const base={scoreFor:2,scoreAgainst:1,goals:2,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
  const win=await store.recordRankedResult(account,'m1',{...base,won:true,ratingDelta:16});
  const missions=win.reward.missions.length;
- assert.equal(win.reward.coins,COINS.rankedWin+2*COINS.perGoal+COINS.mission*missions);
+ assert.equal(win.reward.achievementCoins,200,'First Whistle');
+ assert.equal(win.reward.coins,COINS.rankedWin+2*COINS.perGoal+COINS.mission*missions+200);
  assert.equal(win.profile.coins,COINS.start+win.reward.coins);
  const quit=await store.recordRankedResult(account,'m2',{...base,won:false,forfeit:true,goals:0,ratingDelta:-12});
  assert.equal(quit.reward.coins,0);
@@ -102,4 +106,16 @@ test('weekly events track finished Ranked matches and pay each reward once',{ski
  await assert.rejects(store.claimWeekly(account,'play5'),/already claimed/);
  await assert.rejects(store.claimWeekly(account,'win8'),/Finish "Win 8 Ranked matches" first \(3\/8\)/);
  const p=await store.claimWeekly(account,'clean2',()=>0.5);assert.equal(p.cards.length,4);assert.equal(p.pack,'premium');
+});
+
+test('match achievements pay coins once, and the all-time table ranks by rating',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ const base={scoreFor:3,scoreAgainst:0,goals:3,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
+ const a=await store.recordRankedResult(account,'a1',{...base,won:true,ratingDelta:5000});
+ assert.deepEqual(a.reward.achievements.map(x=>x.id).sort(),['clean_sheet','division_1','first_win','hat_trick']);
+ assert.equal(a.reward.achievementCoins,200+250+300+2000);
+ const b=await store.recordRankedResult(account,'a2',{...base,won:true,ratingDelta:1});
+ assert.deepEqual(b.reward.achievements,[],'nothing pays twice');
+ const table=await store.allTimeLeaderboard(account);
+ assert.equal(table.leaderboard[0].username,reg.profile.username);assert.equal(table.you.rank,1);
 });
