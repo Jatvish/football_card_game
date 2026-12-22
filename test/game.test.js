@@ -519,6 +519,9 @@ test('static files and the card list are compressed, cached with an ETag and rev
   assert.equal(gz.headers['content-encoding'],'gzip');assert.ok(JSON.parse(gunzipSync(gz.bytes)).cards.length>=50);
   assert.ok(plain.headers.etag);const again=await get('/app.js',{'if-none-match':plain.headers.etag});
   assert.equal(again.status,304);assert.equal(again.bytes.length,0);
+  assert.notEqual(br.headers.etag,plain.headers.etag,'each encoding has its own ETag');
+  assert.equal((await get('/app.js',{'if-none-match':br.headers.etag})).status,200,'a brotli ETag does not validate the plain file');
+  assert.equal((await get('/app.js',{'if-none-match':br.headers.etag,'accept-encoding':'br'})).status,304);
   assert.equal((await get('/nope.js')).status,404);
   const photo=await get('/players/A01.webp',{'accept-encoding':'gzip'});assert.equal(photo.headers['content-encoding'],undefined,'images are not recompressed');
  });

@@ -22,9 +22,10 @@ export function packAsset(bytes,compress){
 }
 // Send a cached asset: 304 when the browser already has it, otherwise the smallest encoding it accepts.
 export function sendAsset(req,res,asset,headers){
- res.setHeader('ETag',asset.etag);res.setHeader('Vary','Accept-Encoding');
- if(req.headers['if-none-match']===asset.etag){res.writeHead(304,headers);return res.end()}
- const enc=asset.gzip?encodingFor(req.headers['accept-encoding']):null,body=enc?asset[enc]:asset.raw;
+ // Each encoding is a different set of bytes, so each gets its own ETag.
+ const enc=asset.gzip?encodingFor(req.headers['accept-encoding']):null,body=enc?asset[enc]:asset.raw,etag=enc?asset.etag.slice(0,-1)+'-'+enc+'"':asset.etag;
+ res.setHeader('ETag',etag);res.setHeader('Vary','Accept-Encoding');
+ if(String(req.headers['if-none-match']||'').split(/\s*,\s*/).includes(etag)){res.writeHead(304,headers);return res.end()}
  res.writeHead(200,{...headers,...(enc?{'Content-Encoding':enc}:{}),'Content-Length':body.length});
  res.end(req.method==='HEAD'?undefined:body);
 }
