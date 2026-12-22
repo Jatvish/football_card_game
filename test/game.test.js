@@ -1,9 +1,9 @@
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {db,draft,newRoom,player,select,mark,advance,penalty,nextPenalty,startShootout,snapshot,runBot,createApp,database,persistRankedResult} from '../game-server.js';
+import {db,draft,newRoom,player,select,mark,advance,penalty,nextPenalty,startShootout,snapshot,runBot,createApp,database,persistRankedResult,forfeit,rankedRatingDelta} from '../game-server.js';
 import {dbInternals} from '../database.js';
-import {attack,defense,evaluate,roleScore,lineups,requiredCards,validateLineup,penaltyChance} from '../public/engine.js';
+import {attack,defense,evaluate,roleScore,lineups,requiredCards,validateLineup,penaltyChance,BALANCE,abilityOutlook} from '../public/engine.js';
 const card=id=>structuredClone(db.cards.find(c=>c.id===id));
 test('PostgreSQL DATE values are sent back as ISO calendar dates',()=>{
  assert.equal(dbInternals.dateKey(new Date('2026-11-01T00:00:00.000Z')),'2026-11-01');
@@ -66,7 +66,10 @@ test('zero margin favours defence; changing a marker changes the pace duel',()=>
  const a=[card('A03'),card('A04'),card('A01')],d=[card('A07'),card('A09'),card('A11')];
  for(const c of [...a,...d]){Object.keys(c.stats).forEach(k=>c.stats[k]=80);c.position='X'}
  a.forEach((c,i)=>c.position='X'+i);
- const result=evaluate(a,d,[0,1],{});assert.ok(Math.abs(result.margin)<.001);assert.equal(result.goal,false);
+ // Identical players: the organised-defence baseline is the whole margin.
+ const result=evaluate(a,d,[0,1],{});assert.ok(Math.abs(result.margin+BALANCE.defenceBaseline)<.001);assert.equal(result.goal,false);
+ const saved=BALANCE.defenceBaseline;BALANCE.defenceBaseline=0;
+ try{const level=evaluate(a,d,[0,1],{});assert.ok(Math.abs(level.margin)<.001);assert.equal(level.goal,false)}finally{BALANCE.defenceBaseline=saved}
  a[2].stats.pace=99;d[0].stats.pace=65;d[1].stats.pace=98;
  assert.ok(evaluate(a,d,[2,0],{}).matchup>evaluate(a,d,[0,2],{}).matchup);
 });
@@ -74,7 +77,7 @@ test('abilities fire only on their stated conditions and stay within the matchup
  const a=[card('A03'),card('P09'),card('P02')],d=[card('P16'),card('P18'),card('P23')];
  const base=evaluate(a,d,[0,1],{}),boost=evaluate(a,d,[0,1],{},['P09','P02','P23']);
  assert.equal(boost.attackAbility,2);assert.equal(boost.defenseAbility,2);assert.equal(boost.matchupAbility,2);
- assert.equal(boost.abilities.length,3);assert.ok(boost.matchup<=6);assert.equal(boost.attack,base.attack+2);
+ assert.equal(boost.abilities.length,3);assert.ok(boost.matchup<=BALANCE.matchupCap);assert.equal(boost.attack,base.attack+2);
  const fail=evaluate([a[1],a[0],a[2]],d,[0,1],{},['P09']);assert.equal(fail.abilities[0].triggered,false);
 });
 test('lineups reject duplicates, wrong positions, foreign and exhausted cards',()=>{
@@ -364,4 +367,59 @@ test('home UI includes the daily spin, player packs, missions, leaderboard, achi
  assert.match(app,/data-action=\"slot\"/);assert.match(app,/draggable=\"true\"/);assert.match(app,/tap twice quickly/i);
  assert.match(app,/lastPoolTap\?\.id===id/);assert.match(app,/is unselected/);assert.match(app,/database-backed/);
  assert.match(app,/dailyWheelLarge/);assert.match(app,/expectedWeights=\[28,25,16,18,8,5\]/);assert.match(app,/animation\.finished/);assert.match(app,/saved\?\.outcomes/);
+});
+test('balance: with good lineups and the best markers, roughly half of attacks score and marking often decides it',()=>{
+ let goals=0,decided=0,n=0;const marks=[];for(let x=0;x<3;x++)for(let y=0;y<3;y++)if(x!==y)marks.push([x,y]);
+ for(let m=0;m<60;m++){
+  const r=two(),A=lineups(r.players[0],'attack').sort((x,y)=>attack(y,db.chemistry).value-attack(x,db.chemistry).value),D=lineups(r.players[1],'defense').sort((x,y)=>defense(y,db.chemistry).value-defense(x,db.chemistry).value);
+  for(let k=0;k<5;k++){
+   const a=A[(k*2)%A.length],d=D[(k*2)%D.length],ev=marks.map(mk=>evaluate(a,d,mk,db.chemistry,[]));
+   const best=ev.reduce((s,e)=>e.margin<s.margin?e:s),worst=ev.reduce((s,e)=>e.margin>s.margin?e:s);
+   n++;goals+=best.goal;decided+=best.goal!==worst.goal;
+  }
+ }
+ assert.ok(goals/n>.3&&goals/n<.72,'goal rate with best marking was '+(goals/n).toFixed(2));
+ assert.ok(decided/n>.15,'marking decided only '+(decided/n).toFixed(2)+' of possessions');
+});
+test('ability outlook tells managers which armed abilities can pay off before the reveal',()=>{
+ const vision=db.cards.find(c=>c.ability==='vision'&&c.stats.vision>=92),aerial=db.cards.find(c=>c.ability==='aerial'),keeper=db.cards.find(c=>c.ability==='reflex');
+ assert.equal(abilityOutlook(vision,1,'attack'),'ready');assert.equal(abilityOutlook(vision,0,'attack'),'never');
+ assert.equal(abilityOutlook(aerial,0,'attack'),'depends');assert.equal(abilityOutlook(aerial,2,'attack'),'never');
+ assert.equal(abilityOutlook(keeper,2,'defense'),'depends');assert.equal(abilityOutlook(keeper,0,'defense'),'never');
+});
+test('Ranked rating rewards harder Coach AI and makes easy losses costly',()=>{
+ assert.ok(rankedRatingDelta('legend',true)>rankedRatingDelta('pro',true));assert.ok(rankedRatingDelta('pro',true)>rankedRatingDelta('rookie',true));
+ assert.ok(rankedRatingDelta('rookie',false)<rankedRatingDelta('legend',false));assert.equal(rankedRatingDelta('nonsense',true),rankedRatingDelta('pro',true));
+});
+test('leaving a Ranked match records a loss with no match XP',async()=>{
+ const ids=dbInternals.starterCardIds(db.cards);
+ const r=newRoom('Ranked',true,'ranked',{squad:ids,difficulty:'rookie'});r.rankAccount={id:7,player:0};r.players[0].accountId=7;
+ assert.equal(forfeit(r,0),true);assert.equal(r.stage,'ended');assert.equal(r.winner,1);assert.equal(snapshot(r,0).forfeit,0);
+ let received=null;const store={recordRankedResult:async(account,match,result)=>{received=result;return {profile:{},reward:{match}}}};
+ await persistRankedResult(r,store);
+ assert.equal(received.won,false);assert.equal(received.forfeit,true);assert.equal(received.ratingDelta,rankedRatingDelta('rookie',false));
+ assert.equal(forfeit(r,0),false,'an ended match cannot be forfeited again');
+});
+test('HTTP leave ends a friendly match for the other manager and closes an empty lobby',async()=>{
+ const server=createApp();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ const post=async(route,b)=>{const response=await fetch(base+'/api/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return {status:response.status,body:await response.json()}};
+ try{
+  const lobby=await post('create',{name:'Host'});assert.equal((await post('leave',{code:lobby.body.code,token:lobby.body.token})).status,200);
+  assert.equal((await post('state',{code:lobby.body.code,token:lobby.body.token})).status,404);
+  const host=await post('create',{name:'Host'}),guest=await post('join',{code:host.body.code,name:'Guest'});
+  const left=await post('leave',{code:host.body.code,token:guest.body.token});assert.equal(left.status,200);assert.equal(left.body.stage,'ended');
+  const seen=await post('state',{code:host.body.code,token:host.body.token});assert.equal(seen.body.winner,0);assert.equal(seen.body.forfeit,1);
+ }finally{await new Promise(resolve=>server.close(resolve))}
+});
+test('UI assets: the deal animation module is served and the page avoids inline style attributes',async()=>{
+ const server=createApp();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ try{
+  const deal=await fetch(base+'/deal.js');assert.equal(deal.status,200);assert.match(deal.headers.get('content-type'),/javascript/);assert.match(await deal.text(),/export function playDeal/);
+  const html=await (await fetch(base+'/')).text();
+  for(const id of ['inviteBanner','inviteName','inviteJoin','rankedExtras','rankedStakes'])assert.match(html,new RegExp(`id="${id}"`));
+  // The Content-Security-Policy blocks inline style attributes, so templates must use classes.
+  for(const file of ['app.js','replay.js','deal.js','index.html'])assert.doesNotMatch(await (await fetch(base+'/'+file)).text(),/style="/,file);
+ }finally{await new Promise(resolve=>server.close(resolve))}
 });

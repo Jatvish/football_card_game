@@ -3,13 +3,16 @@ import {randomBytes,randomInt} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dirname,join} from 'node:path';
-import {attack,defense,evaluate,lineups,requiredCards,validateLineup,penaltyChance} from './public/engine.js';
+import {attack,defense,evaluate,lineups,requiredCards,validateLineup,penaltyChance,abilityOutlook} from './public/engine.js';
 import {createDatabase,dbInternals} from './database.js';
 const root=dirname(fileURLToPath(import.meta.url));
 export const db=JSON.parse(await readFile(join(root,'data/players.json'),'utf8'));
 export const database=await createDatabase(db.cards);
 const byId=new Map(db.cards.map(c=>[c.id,c]));
 const sum=cs=>cs.reduce((s,c)=>s+c.ovr,0),token=()=>randomBytes(24).toString('hex');
+// Ranked rating change by Coach AI difficulty: an easy win is worth little and an easy loss costs more.
+export const RANKED_RATING={rookie:{win:6,loss:-14},pro:{win:16,loss:-12},legend:{win:26,loss:-8}};
+export const rankedRatingDelta=(difficulty,won)=>(RANKED_RATING[difficulty]||RANKED_RATING.pro)[won?'win':'loss'];
 function draftOnce(){
  const squads=[[],[]];
  for(const [category,count] of [['F',3],['M',3],['D',4],['G',2]]){
@@ -50,7 +53,7 @@ export function newRoom(name,practice=false,mode='full',options={}){
  players[0].cards=squads[0];if(players[1])players[1].cards=squads[1];
  const quick=mode==='quick';
  const difficulty=['rookie','pro','legend'].includes(options.difficulty)?options.difficulty:'pro';
- const room={mode,cap:quick?2:3,turnLimit:quick?6:12,difficulty,code:randomBytes(3).toString('hex').toUpperCase(),match:token(),players,reserve:squads[1],first:randomInt(2),turn:0,stage:practice?'playing':'lobby',phase:'select',history:[],last:null,winner:null,shootout:null,lastSeen:Date.now(),rankAccount:null,rankProfile:null,rankReward:null,rankResultPromise:null,rankResultPersistedMatch:null};
+ const room={mode,cap:quick?2:3,turnLimit:quick?6:12,difficulty,code:randomBytes(3).toString('hex').toUpperCase(),match:token(),players,reserve:squads[1],first:randomInt(2),turn:0,stage:practice?'playing':'lobby',phase:'select',history:[],last:null,winner:null,shootout:null,lastSeen:Date.now(),rankAccount:null,rankProfile:null,rankReward:null,rankResultPromise:null,rankResultPersistedMatch:null,forfeit:null};
  if(practice&&mode==='penalties')startShootout(room);
  return room;
 }
@@ -66,7 +69,7 @@ export function snapshot(r,idx){
   cards:p.cards,uses:p.uses,spent:p.spent,submitted:!!p.lineup,opponentSubmitted:!!op?.lineup,ownLineup:p.lineup,ownActivated:p.activated,
   required:r.stage==='playing'&&r.phase==='select'?requiredCards(p,kind,r.cap):[],
   revealed:r.phase==='marking'?{attack:r.players[ai].lineup.map(id=>byId.get(id)),defense:r.players[1-ai].lineup.map(id=>byId.get(id)),activated:r.players.flatMap(p=>p.activated)}:null,
-  history:r.history,last:r.last,winner:r.winner,
+  history:r.history,last:r.last,winner:r.winner,forfeit:r.forfeit,
   shootout:r.shootout?{round:Math.floor(r.shootout.history.length/2)+1,kick:r.shootout.history.length+(r.phase==='penalty-result'?0:1),shooter:(r.shootout.first+r.shootout.history.length)%2,attempts:r.shootout.attempts,scores:r.shootout.scores,history:r.shootout.history,submitted:!!p.penalty,opponentSubmitted:!!op.penalty,used:r.shootout.used[idx]}:null,
   squadTotals:r.players.map(x=>x?sum(x.cards):null),ranked:idx===r.rankAccount?.player&&r.rankProfile?{profile:r.rankProfile,reward:r.rankReward}:null};
 }
@@ -130,6 +133,25 @@ export function nextPenalty(r,idx){
  r.players[idx].ready=true;
  if(r.players.every(p=>p.ready)){r.phase='penalty';r.players.forEach(p=>p.ready=false)}
 }
+// A manager who leaves a running match concedes it. Ranked records this as a loss.
+export function forfeit(r,idx){
+ if(!['playing','shootout'].includes(r.stage)||!r.players[1-idx])return false;
+ r.players.forEach(p=>{if(p){p.lineup=null;p.activated=[];p.penalty=null;p.ready=false}});
+ r.stage='ended';r.phase='ended';r.winner=1-idx;r.forfeit=idx;
+ return true;
+}
+// Coach AI ability choices. An armed ability is used up even when it misses,
+// so stronger coaches only arm what is likely to pay off.
+function botActivations(p,cards,kind,level){
+ const chance={rookie:{ready:.6,depends:.5,never:.3},pro:{ready:1,depends:.45,never:0},legend:{ready:1,depends:0,never:0}}[level]||{ready:1,depends:.45,never:0};
+ const likely=c=>{const s=c.stats;return {control:s.dribbling>=90,aerial:s.aerial>=85,burst:s.pace>=92,recovery:s.pace>=86,sweeper:s.reflexes>=88,reflex:s.reflexes>=88}[c.ability]};
+ return cards.filter((c,i)=>{
+  if(p.spent.includes(c.id))return false;
+  const outlook=abilityOutlook(c,i,kind,cards);
+  if(level==='legend'&&outlook==='depends')return !!likely(c);
+  return Math.random()<chance[outlook];
+ }).map(c=>c.id);
+}
 export function runBot(r){
  const idx=r.players.findIndex(p=>p?.bot);if(idx<0)return;const p=r.players[idx];
  if(r.stage==='playing'){
@@ -139,13 +161,17 @@ export function runBot(r){
    const options=lineups(p,kind,r.cap).map(cs=>({cs,value:(kind==='attack'?attack:defense)(cs,db.chemistry).value})).sort((a,b)=>b.value-a.value);
    const level=r.difficulty;
    const pick=level==='rookie'?options[Math.floor(Math.random()*Math.max(1,Math.ceil(options.length*.55)))]:level==='pro'?options[Math.floor(Math.random()*Math.min(3,options.length))]:options[0];
-   const ids=pick.cs.map(c=>c.id);select(r,idx,{ids,activated:ids.filter(id=>!p.spent.includes(id))});
+   const ids=pick.cs.map(c=>c.id);select(r,idx,{ids,activated:botActivations(p,pick.cs,kind,level)});
   }
   if(r.phase==='marking'&&idx!==attackingIndex(r)){
    const a=r.players[1-idx].lineup.map(id=>byId.get(id)),d=p.lineup.map(id=>byId.get(id)),choices=[];
    for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(i!==j)choices.push([i,j]);
-   choices.sort((x,y)=>evaluate(a,d,x,db.chemistry,r.players.flatMap(x=>x.activated)).margin-evaluate(a,d,y,db.chemistry,r.players.flatMap(x=>x.activated)).margin);
-   mark(r,idx,choices[0]);
+   const active=r.players.flatMap(x=>x.activated);
+   choices.sort((x,y)=>evaluate(a,d,x,db.chemistry,active).margin-evaluate(a,d,y,db.chemistry,active).margin);
+   // Legend always finds the best markers, Pro usually does, Rookie often misreads the attack.
+   const level=r.difficulty,roll=Math.random();
+   const pickIndex=level==='legend'?0:level==='pro'?(roll<.7?0:1+randomInt(2)):(roll<.35?0:randomInt(choices.length));
+   mark(r,idx,choices[pickIndex]);
   }
   if(r.phase==='result')p.ready=true;
  }
@@ -185,7 +211,7 @@ function rankedPerformance(r,account){
   for(const event of h.abilities||[])if(event.triggered&&r.players[index].cards.some(c=>c.id===event.id)){add(event.id,2+Number(event.value||0)/10);record(r.players[index].cards.find(c=>c.id===event.id),{xp:10})}
  }
  const mvpCardId=[...stats.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||r.players[index].cards[0]?.id;
- return {won:r.winner===index,scoreFor:r.players[index].score,scoreAgainst:r.players[1-index].score,goals,midfielderGoals,defensiveStops,mvpCardId,cardMastery:[...mastery.values()]};
+ return {won:r.winner===index,forfeit:r.forfeit===index,difficulty:r.difficulty,ratingDelta:rankedRatingDelta(r.difficulty,r.winner===index),scoreFor:r.players[index].score,scoreAgainst:r.players[1-index].score,goals,midfielderGoals,defensiveStops,mvpCardId,cardMastery:[...mastery.values()]};
 }
 
 // Persist a completed Ranked result once, even if both the action response and
@@ -207,7 +233,11 @@ export async function persistRankedResult(r,store=database){
 
 export function createApp(){
  const rooms=new Map(),limits=new Map();
- const cleanup=setInterval(()=>{for(const [c,r] of rooms)if(Date.now()-r.lastSeen>7200000)rooms.delete(c);for(const [ip,v] of limits)if(Date.now()-v.start>60000)limits.delete(ip)},60000);cleanup.unref();
+ const cleanup=setInterval(()=>{for(const [c,r] of rooms)if(Date.now()-r.lastSeen>7200000){
+   // An abandoned Ranked match counts as a loss instead of vanishing.
+   if(r.mode==='ranked'&&r.rankAccount&&forfeit(r,r.rankAccount.player))persistRankedResult(r).catch(error=>console.error('Could not record abandoned Ranked match',error.message));
+   rooms.delete(c);
+  }for(const [ip,v] of limits)if(Date.now()-v.start>60000)limits.delete(ip)},60000);cleanup.unref();
  const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
  const body=async req=>{let bytes=0,chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>12000)throw Error('Request too large.');chunks.push(chunk)}const value=JSON.parse(Buffer.concat(chunks).toString()||'{}');if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid request.');return value};
  const server=http.createServer(async(req,res)=>{
@@ -259,6 +289,10 @@ export function createApp(){
     }
     const idx=r.players.findIndex(p=>p&&!p.bot&&p.token===b.token);if(idx<0)return json(res,403,{error:'Invalid room session.'});r.lastSeen=Date.now();
     if(path==='/api/state'){await persistRankedResult(r);return json(res,200,snapshot(r,idx))}
+    if(path==='/api/leave'){
+     if(r.stage==='lobby'){rooms.delete(r.code);return json(res,200,{ok:true})}
+     forfeit(r,idx);await persistRankedResult(r);return json(res,200,snapshot(r,idx));
+    }
     if(b.match!==r.match||b.turn!==r.turn)return json(res,409,{error:'The match moved on. Your screen is refreshing.'});
     if(path==='/api/play')select(r,idx,b);
     else if(path==='/api/mark')mark(r,idx,b.marks);
@@ -276,9 +310,9 @@ export function createApp(){
     }else if(path==='/api/penalty-next'){
      if(b.kick!==r.shootout?.history.length)throw Error('That penalty result has ended.');nextPenalty(r,idx);
     }else if(path==='/api/rematch'){
-     if(r.stage!=='ended')throw Error('Finish the match first.');r.players[idx].rematch=true;r.players.filter(p=>p.bot).forEach(p=>p.rematch=true);
+     if(r.stage!=='ended')throw Error('Finish the match first.');if(r.forfeit!==null)throw Error('Your opponent left this room. Start a new match.');r.players[idx].rematch=true;r.players.filter(p=>p.bot).forEach(p=>p.rematch=true);
      if(r.players.every(p=>p.rematch)){
-      const squads=draft();r.match=token();r.rankReward=null;r.rankResultPromise=null;r.first=1-r.first;r.turn=0;r.stage='playing';r.phase='select';r.history=[];r.last=null;r.winner=null;r.shootout=null;
+      const squads=draft();r.match=token();r.rankReward=null;r.rankResultPromise=null;r.first=1-r.first;r.turn=0;r.stage='playing';r.phase='select';r.history=[];r.last=null;r.winner=null;r.shootout=null;r.forfeit=null;
       r.players=r.players.map((p,i)=>({...player(p.name,p.bot),...(p.accountId?{accountId:p.accountId}:{}),token:p.token,cards:r.mode==='ranked'&&i===0?p.cards:squads[i]}));
       if(r.mode==='penalties')startShootout(r);
      }
@@ -286,7 +320,7 @@ export function createApp(){
     runBot(r);await persistRankedResult(r);return json(res,200,snapshot(r,idx));
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Method not allowed.'});
-   const file=path==='/'?'index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','styles.css'].includes(file))return json(res,404,{error:'Not found.'});
+   const file=path==='/'?'index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','deal.js','styles.css'].includes(file))return json(res,404,{error:'Not found.'});
    const bytes=await readFile(join(root,'public',file));res.writeHead(200,{'Content-Type':file.endsWith('.webp')?'image/webp':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':photo?'public, max-age=86400':'no-cache'});res.end(req.method==='HEAD'?undefined:bytes);
   }catch(e){if(!res.headersSent)json(res,400,{error:e instanceof SyntaxError?'Invalid JSON.':e.message});else res.end()}
  });server.on('close',()=>clearInterval(cleanup));return server;

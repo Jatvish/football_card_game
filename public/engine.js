@@ -1,5 +1,9 @@
 // Pure shared rules: the browser previews; the server remains authoritative.
 export const CAP = 3;
+// Tuning knobs in one place (also the values to copy into the Roblox port).
+// defenceBaseline: organised-defence bonus so a normal attack is a coin flip, not a near-certain goal.
+// markerDivisor / duelCap / matchupCap: how much each marking duel and the total matchup can swing a possession.
+export const BALANCE = {defenceBaseline: 4, markerDivisor: 3, duelCap: 4, matchupCap: 8};
 export const ATTACK_ROLES = ['Finisher', 'Creator', 'Runner'];
 export const DEFENSE_ROLES = ['Defender 1', 'Defender 2', 'Goalkeeper'];
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -23,6 +27,25 @@ export const ABILITIES = {
   sweeper: {name:'Sweeper keeper', text:'Once per match: +2 defence against a Runner with pace of at least 90.'},
   reflex: {name:'Last line', text:'Once per match: +2 defence against a Finisher with finishing of at least 92.'}
 };
+// What a manager can know before the reveal. 'ready' always triggers in this slot,
+// 'never' cannot trigger in this slot, 'depends' needs the hidden opponent lineup.
+// An armed ability is used up whether or not it triggers, so this guides the choice.
+export function abilityOutlook(c, slot, kind, lineup=[]) {
+  const s=c.stats,a=c.ability;
+  if(kind==='attack'){
+    if(a==='engine')return slot===2&&s.off_ball>=75?'ready':'never';
+    if(a==='vision')return slot===1&&s.vision>=92?'ready':'never';
+    if(a==='finish')return slot===0&&s.composure>=90?'ready':'never';
+    if(a==='control')return 'depends';
+    if(a==='aerial')return slot===0?'depends':'never';
+    if(a==='burst')return slot===2?'depends':'never';
+    return 'never';
+  }
+  if(a==='leader')return slot<2&&lineup.length===3&&lineup[0]?.position==='CB'&&lineup[1]?.position==='CB'?'ready':'never';
+  if(a==='recovery')return slot<2?'depends':'never';
+  if(a==='sweeper'||a==='reflex')return slot===2?'depends':'never';
+  return 'never';
+}
 export function suitability(c, role) {
   const p=c.position;
   return role===0 ? (['ST','CF'].includes(p)?2:['CAM','CM'].includes(p)?-2:p==='CDM'?-3:0)
@@ -54,14 +77,14 @@ export function defense(cards,chemistry){
   const chem=Math.min(2,links[0].value);
   const shape=cards.slice(0,2).some(c=>c.position==='CB')&&cards.slice(0,2).some(c=>['LB','RB'].includes(c.position))?2:0;
   const base=.275*scores[0]+.275*scores[1]+.45*scores[2];
-  return {value:base+chem+shape,base,chemistry:chem,shape,scores,links};
+  return {value:base+chem+shape+BALANCE.defenceBaseline,base,chemistry:chem,shape,baseline:BALANCE.defenceBaseline,scores,links};
 }
 export function markerScore(a,d,role){
   const x=a.stats,y=d.stats;
   const raw=role===0?.25*(x.finishing-y.tackling)+.2*(x.dribbling-y.marking)+.2*(x.physicality-y.strength)+.2*(x.off_ball-y.awareness)+.15*(x.aerial-y.aerial):
     role===1?.25*(x.passing-y.awareness)+.25*(x.vision-y.marking)+.3*(x.dribbling-y.tackling)+.2*(x.control-y.awareness):
     .4*(x.pace-y.pace)+.2*(x.dribbling-y.tackling)+.25*(x.off_ball-y.awareness)+.15*(x.physicality-y.strength);
-  return clamp(raw/10,-3,3);
+  return clamp(raw/BALANCE.markerDivisor,-BALANCE.duelCap,BALANCE.duelCap);
 }
 export function evaluate(a,d,marks,chemistry,activated=[]) {
   const A=attack(a,chemistry),D=defense(d,chemistry),events=[];
@@ -84,7 +107,7 @@ export function evaluate(a,d,marks,chemistry,activated=[]) {
     if(target==='attack')aBonus+=value;else if(target==='defense')dBonus+=value;else mBonus+=value;
     events.push({id:c.id,player:c.name,name:ABILITIES[c.ability].name,value,target,triggered:value>0});
   }
-  const matchup=clamp(duels.reduce((s,x)=>s+x.value,0)+keeper+mBonus,-6,6);
+  const matchup=clamp(duels.reduce((s,x)=>s+x.value,0)+keeper+mBonus,-BALANCE.matchupCap,BALANCE.matchupCap);
   const margin=round(A.value+aBonus-D.value-dBonus+matchup);
   return {goal:margin>0,margin:round(margin),attack:round(A.value+aBonus),defense:round(D.value+dBonus),matchup:round(matchup),
     attackChem:A.chemistry,defChem:D.chemistry,attackShape:A.shape,defShape:D.shape,
