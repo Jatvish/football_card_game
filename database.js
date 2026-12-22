@@ -172,8 +172,9 @@ export async function createDatabase(cards){
       const row=p.rows[0];if(!row)throw Error('Ranked profile was not found.');
       const duplicate=await client.query('SELECT 1 FROM fw_ranked_matches WHERE account_id=$1 AND match_id=$2',[account.id,matchId]);
       if(duplicate.rowCount)return {profile:await profileWith(client,account.id,account.username),reward:null};
-      const won=!!result.won,score=won?24:-10,oldXp=row.xp,baseXp=won?110:60;
-      const next={matches:daily.matches+1,wins:daily.wins+(won?1:0),goals:daily.goals+result.goals,midfielder_goals:daily.midfielder_goals+result.midfielderGoals,defensive_stops:daily.defensive_stops+result.defensiveStops};
+      const won=!!result.won,score=Number.isInteger(result.ratingDelta)?result.ratingDelta:(won?24:-10),oldXp=row.xp,baseXp=won?110:(result.forfeit?0:60);
+      // A forfeited match records the loss but does not count toward daily missions.
+      const next={matches:daily.matches+(result.forfeit?0:1),wins:daily.wins+(won?1:0),goals:daily.goals+result.goals,midfielder_goals:daily.midfielder_goals+result.midfielderGoals,defensive_stops:daily.defensive_stops+result.defensiveStops};
       const missions=[
         ['play1',next.matches>=1,25,'Play one ranked match'],
         ['win1',next.wins>=1,35,'Win one ranked match'],
