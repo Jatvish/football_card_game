@@ -2,6 +2,7 @@
 // flips over, best card last. Purely visual; the server already chose the cards.
 import {TIERS, formatCoins} from './economy.js';
 import {reducedMotion} from './deal.js';
+import {play} from './sound.js';
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -93,6 +94,7 @@ export function playWalkout({title, items, cards, coinsBack = 0}) {
       t += last && rank(f.item.tier) <= rank('legend') ? 1100 : 650;
       timers.push(setTimeout(() => {
         f.slot.classList.add('flipped');
+        play('reveal', f.item.tier);
         if (last) caption.textContent = `${tierName(f.item.tier)} · ${cards.find(c => c.id === f.item.id).name}`;
       }, t));
     });

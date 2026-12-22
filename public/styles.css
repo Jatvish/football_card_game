@@ -748,3 +748,25 @@ footer{font-size:8px;line-height:1.6;flex-direction:column;gap:8px}
 .promotion{display:flex;align-items:center;gap:12px;margin:14px 0;padding:12px;border:1px solid #f6d46b;border-radius:10px;background:linear-gradient(120deg,#3a2f0e,#141a10);animation:card-unlock .6s ease both}
 .promotion .division-badge{background:linear-gradient(160deg,#fff1c4,#f2c94c)}
 .promotion b{display:block;color:#f6d46b}.promotion small{display:block}
+/* ---- Sound toggle, match stats ---- */
+.sound-toggle{min-width:40px;font-size:16px;padding-inline:10px}
+.match-stats{margin:18px 0;padding:16px;border:1px solid #3d5130;border-radius:12px;background:linear-gradient(170deg,#132018,#0d150f);display:grid;gap:8px}
+.match-stats .eyebrow{margin:0}
+.stat-names{display:flex;justify-content:space-between;font-size:13px}
+.stat-names .you{color:var(--lime)}
+.stat-timeline{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 8px}
+.stat-timeline .tl{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;font-size:12px;font-weight:900;background:#ffffff10;color:#ffffff60}
+.stat-timeline .tl.you{border-bottom:3px solid var(--lime)}
+.stat-timeline .tl.them{border-bottom:3px solid #ff8a65}
+.stat-timeline .tl.goal.you{background:var(--lime);color:#14200f}
+.stat-timeline .tl.goal.them{background:#ff8a65;color:#2a120a}
+.stat-row{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px;font-size:13px}
+.stat-row>b{font-size:15px}.stat-row>b:first-child{color:var(--lime)}.stat-row>b:last-child{text-align:right;color:#ffb199}
+.stat-row>span{display:grid;gap:4px;text-align:center;color:var(--muted,#a9b5a0);font-size:11px;letter-spacing:.5px;text-transform:uppercase}
+.stat-bar{display:block;height:6px;border-radius:3px;background:#ff8a6599;overflow:hidden}
+.stat-bar i{display:block;height:100%;background:var(--lime);border-radius:3px 0 0 3px;transition:width .8s ease}
+.stat-bar i.w0{width:0}.stat-bar i.w1{width:10%}.stat-bar i.w2{width:20%}.stat-bar i.w3{width:30%}.stat-bar i.w4{width:40%}.stat-bar i.w5{width:50%}.stat-bar i.w6{width:60%}.stat-bar i.w7{width:70%}.stat-bar i.w8{width:80%}.stat-bar i.w9{width:90%}.stat-bar i.w10{width:100%}
+.stat-scorers{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.stat-scorers span{font-size:12px;padding:4px 8px;border-radius:12px;background:#ffffff10}
+.stat-scorers .you{border:1px solid var(--lime)}.stat-scorers .them{border:1px solid #ff8a65}
+.stat-bar.even{background:#ffffff1a}

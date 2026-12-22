@@ -2,6 +2,8 @@ import {replayHTML,replayModel,abilityEffectHTML} from './replay.js';
 import {playDeal,playIntro,alreadyDealt} from './deal.js';
 import {TIERS,PACKS,tierOf,slotOdds,formatCoins,TRAINING,trainingCost,trainingBoost,divisionFor,nextDivision} from './economy.js';
 import {playWalkout} from './walkout.js';
+import {play,unlockSound,soundOn,setSound} from './sound.js';
+import {matchStats} from './stats.js';
 import {ABILITIES,ATTACK_ROLES,DEFENSE_ROLES,BALANCE,attack,defense,roleScore,dScore,gScore,lineups,validateLineup,evaluate,chemistryLinks,abilityOutlook} from './engine.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -179,6 +181,7 @@ async function api(route,data={}){
  if(!r.ok){const e=Error(j.error||'Request failed');e.status=r.status;throw e}return j;
 }
 // Score pops and the goal or save celebration, once per possession or kick.
+let whistledFor=null;
 function noteMoments(next){
  const scores=next.mode==='penalties'&&next.shootout?next.shootout.scores:next.players.map(p=>p?.score??0);
  const key=next.match;
@@ -188,6 +191,7 @@ function noteMoments(next){
  if(moment&&celebrateFor!==moment.key&&!dealing){celebrateFor=moment.key;queueMicrotask(()=>celebrate(moment,next))}
 }
 function celebrate({h,penalty},view){
+ {const s=penalty?h.player:h.attacker;play(h.goal?(s===view.you?'goal':'concede'):'save')}
  if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
  const host=$('match');if(!host)return;
  const scorer=penalty?h.player:h.attacker,mine=scorer===view.you;
@@ -208,10 +212,11 @@ function receive(next){
   const you=next.players[next.you]?.name,rival=next.players[1-next.you]?.name,totals=next.squadTotals||[];
   playDeal({match:next.match,you,rival,penalties:next.stage==='shootout'})
    .then(()=>playIntro({you,rival,youOvr:totals[next.you]/12,rivalOvr:totals[1-next.you]/12,firstName:next.players[next.first]?.name,mode:next.mode}))
-   .then(()=>{dealing=false;lastSerialized='';render()});
+   .then(()=>{dealing=false;lastSerialized='';play('whistle',2);render()});
  }
  if(next.ranked?.profile){profile=next.ranked.profile;profile.latestReward=next.ranked.reward?.match===next.match?next.ranked.reward:null;accountUser=accountUser||{username:profile.username};renderProfile();if(next.ranked.reward?.match===next.match&&leaderboardLoadedFor!==next.match){leaderboardLoadedFor=next.match;loadLeaderboard()}}
  noteMoments(next);
+ if(next.stage==='ended'&&whistledFor!==next.match&&!dealing){whistledFor=next.match;if(state)play('whistle',3);if(next.ranked?.reward?.promotion)setTimeout(()=>play('promo'),1400)}
  const serialized=JSON.stringify(next);state=next;
  if(serialized!==lastSerialized){lastSerialized=serialized;render()}
 }
@@ -341,7 +346,15 @@ function rankedReward(){
  return `<section class="rank-reward"><p class="eyebrow">RANKED MATCH REWARDS</p><div class="reward-numbers"><div><small>XP EARNED</small><b>+${reward.xp}</b></div>${reward.coins!==undefined?`<div><small>COINS EARNED</small><b class="coin-text">+${formatCoins(reward.coins)}</b></div>`:''}<div><small>RATING CHANGE</small><b class="${reward.rating>=0?'positive':'negative'}">${reward.rating>0?'+':''}${reward.rating}</b></div><div><small>WIN STREAK</small><b>${profile.streak||0}</b></div></div>${reward.promotion?`<div class="promotion"><span class="division-badge">▲</span><span><b>Promoted to ${esc(reward.promotion.division)}!</b><small>First time here: +${formatCoins(reward.promotion.coins)} coins included above</small></span></div>`:''}${mvp?`<h3>Player of the Match</h3><div class="mvp-card"><img src="${esc(mvp.photo.src)}" alt=""><span><b>${esc(mvp.name)}</b><small>${mvp.position} · ${mvp.ovr} OVR · MATCH MVP</small></span></div>`:''}${unlocked?`<h3>New players unlocked!</h3><div class="reward-cards">${unlocked}</div>`:'<p class="section-note">Keep playing ranked matches to earn XP and unlock more players for your collection.</p>'}${missions?`<h3>Daily missions completed</h3><div class="daily-missions">${missions}</div>`:''}${achievements?`<h3>New achievements</h3><div class="achievement-grid">${achievements}</div>`:''}<p class="section-note">Your collection, level, rating and match record are saved to your account.</p><button class="text-button" data-action="home">View your club and collection →</button></section>`;
 }
 
-function ended(){const detail=state.mode==='penalties'?'Penalty shootout complete.':state.mode==='quick'?'Quick match complete. Your players can be used again in another match.': 'Tactical match complete. Every card completed its three uses.';const left=state.forfeit!==null&&state.forfeit!==undefined?`<div class="callout">${state.forfeit===state.you?'You left the match, so it counts as a loss.':esc(state.players[state.forfeit].name)+' left the match.'}</div>`:'';return `<div class="panel"><p class="eyebrow">FINAL WHISTLE</p><h2 class="result-title">${state.winner===state.you?'Victory is yours.':'A lesson for next time.'}</h2>${left}<p>${esc(state.players[state.winner].name)} wins ${state.mode==='penalties'?state.shootout.scores.join('–')+' on penalties':state.players.map(p=>p.score).join('–')+(state.shootout?' ('+state.shootout.scores.join('–')+' on penalties)':'')}. ${detail}</p>${rankedReward()}<div class="actions"><button class="primary" data-action="rematch" ${state.players[state.you].rematch||busy||left?'disabled':''}>${state.players[state.you].rematch?'Rematch requested · waiting':'Fresh squads. Play again →'}</button><button class="secondary" data-action="home">Back to dugout</button></div>${state.shootout?penaltyReplay()+penaltyHistory():''}</div>`}
+// Full-time stats: possession timeline, side-by-side bars and goalscorers.
+function statsHTML(){
+ if(!state.history?.length)return '';
+ const {sides,scorers,timeline}=matchStats(state.history,state.players),me=state.you,them=1-me;
+ const rows=[['Goals','goals'],['Attacks','attacks'],['Conversion %','conversion'],['Avg attack power','attackPower'],['Avg defence power','defencePower'],['Defensive stops','stops'],['Abilities triggered','abilities'],['Avg chemistry','chemistry']];
+ const bar=(a,b)=>{if(a+b<=0)return '<span class="stat-bar even"></span>';const w=Math.round(10*Math.max(0,a)/(Math.max(0,a)+Math.max(0,b)||1));return `<span class="stat-bar"><i class="w${w}"></i></span>`};
+ return `<section class="match-stats"><p class="eyebrow">MATCH STATS</p><div class="stat-names"><b class="you">${esc(sides[me].name)}</b><b>${esc(sides[them].name)}</b></div><div class="stat-timeline" aria-label="Possession by possession">${timeline.map(t=>`<span class="tl ${t.side===me?'you':'them'} ${t.goal?'goal':''}" title="Possession ${t.n}: ${t.goal?'goal':'stopped'}">${t.goal?'●':'·'}</span>`).join('')}</div>${rows.map(([label,k])=>`<div class="stat-row"><b>${sides[me][k]}</b><span>${label}${bar(sides[me][k],sides[them][k])}</span><b>${sides[them][k]}</b></div>`).join('')}${scorers.length?`<div class="stat-scorers">${scorers.map(s=>`<span class="${s.side===me?'you':'them'}">⚽ ${esc(s.name)}${s.goals>1?' ×'+s.goals:''}</span>`).join('')}</div>`:''}</section>`;
+}
+function ended(){const detail=state.mode==='penalties'?'Penalty shootout complete.':state.mode==='quick'?'Quick match complete. Your players can be used again in another match.': 'Tactical match complete. Every card completed its three uses.';const left=state.forfeit!==null&&state.forfeit!==undefined?`<div class="callout">${state.forfeit===state.you?'You left the match, so it counts as a loss.':esc(state.players[state.forfeit].name)+' left the match.'}</div>`:'';return `<div class="panel"><p class="eyebrow">FINAL WHISTLE</p><h2 class="result-title">${state.winner===state.you?'Victory is yours.':'A lesson for next time.'}</h2>${left}<p>${esc(state.players[state.winner].name)} wins ${state.mode==='penalties'?state.shootout.scores.join('–')+' on penalties':state.players.map(p=>p.score).join('–')+(state.shootout?' ('+state.shootout.scores.join('–')+' on penalties)':'')}. ${detail}</p>${rankedReward()}${statsHTML()}<div class="actions"><button class="primary" data-action="rematch" ${state.players[state.you].rematch||busy||left?'disabled':''}>${state.players[state.you].rematch?'Rematch requested · waiting':'Fresh squads. Play again →'}</button><button class="secondary" data-action="home">Back to dugout</button></div>${state.shootout?penaltyReplay()+penaltyHistory():''}</div>`}
 function render(){
  $('home').hidden=!!state;$('match').hidden=!state;if(!state){renderProfile();return;}
  const p=state.players,limit=state.turnLimit||12,phase=state.stage==='lobby'?'WAITING FOR RIVAL':state.stage==='ended'?'FULL TIME':state.stage==='shootout'?'PENALTIES':`POSSESSION ${Math.min(limit,state.turn+(state.phase==='result'?0:1))} / ${limit}`;
@@ -368,7 +381,7 @@ async function trainCard(id){
  const key='train:'+id;
  if(shopConfirm!==key){shopConfirm=key;info(id);setTimeout(()=>{if(shopConfirm===key){shopConfirm=null;if($('detail').open&&$('dialogBody').querySelector(`[data-shop="train"][data-id="${id}"]`))info(id)}},4000);return}
  shopConfirm=null;shopBusy=true;info(id);
- try{const result=await api('shop/train',{authToken,card:id});profile=result.profile;renderProfile();toast(`${db.cards.find(c=>c.id===id)?.name} reached training level ${result.level}.`)}catch(error){toast(error.message)}
+ try{const result=await api('shop/train',{authToken,card:id});profile=result.profile;renderProfile();play('coin');toast(`${db.cards.find(c=>c.id===id)?.name} reached training level ${result.level}.`)}catch(error){toast(error.message)}
  finally{shopBusy=false;if($('detail').open)info(id)}
 }
 function info(id){
@@ -485,7 +498,7 @@ $('match').addEventListener('click',async e=>{
   lastPoolTap=null;const kind=state.attacker===state.you?'attack':'defense';const options=lineups(ownPlayer(),kind,state.cap||3).sort((a,b)=>(kind==='attack'?attack:defense)(b,db.chemistry).value-(kind==='attack'?attack:defense)(a,db.chemistry).value);
   chosen=options[0].map(c=>c.id);activated=[];render();return;
  }
- if(a==='lock')return action('play',{ids:chosen,activated});
+ if(a==='lock'){play('lock');return action('play',{ids:chosen,activated})}
  if(a==='mark')return action('mark',{marks});
  if(a==='next')return action('next');
  if(a==='rematch')return action('rematch');
@@ -509,6 +522,9 @@ $('dialogBody').addEventListener('click',e=>{const b=e.target.closest('[data-sho
 $('closeDialog').onclick=()=>$('detail').close();$('libraryButton').onclick=()=>library();$('shopButton').onclick=()=>openShop();$('coinBalance').onclick=()=>openShop();if($('openShopWidget'))$('openShopWidget').onclick=()=>openShop();$('rulesButton').onclick=rules;
 $('dialogBody').addEventListener('change',e=>{if(!e.target.matches('[data-rank-select]'))return;const cat=e.target.dataset.category,required={F:3,M:3,D:4,G:2}[cat],selected=[...document.querySelectorAll(`[data-rank-select][data-category="${cat}"]:checked`)];if(selected.length>required){e.target.checked=false;toast(`Choose exactly ${required} ${cat==='G'?'goalkeepers':cat==='D'?'defenders':cat==='F'?'forwards':'midfielders'}.`)}refreshRankPickerCounts()});
 $('dialogBody').addEventListener('click',async e=>{if(e.target.id==='bestRankSquad'){for(const cat of ['F','M','D','G']){const need={F:3,M:3,D:4,G:2}[cat],boxes=[...document.querySelectorAll(`[data-rank-select][data-category="${cat}"]`)].map(x=>({x,c:db.cards.find(c=>c.id===x.dataset.rankSelect)})).sort((a,b)=>b.c.ovr-a.c.ovr+((profile.mastery?.[b.c.id]?.level||1)-(profile.mastery?.[a.c.id]?.level||1))/100);boxes.forEach((b,i)=>b.x.checked=i<need)}refreshRankPickerCounts();toast('Picked your highest-rated 12. Save to keep it.');return}if(e.target.id==='cancelRankSquad'){$('detail').close();return}if(e.target.id==='saveRankSquad'){const ids=[...document.querySelectorAll('[data-rank-select]:checked')].map(x=>x.dataset.rankSelect);if(!validRankSquad(ids,profile.owned)){toast('Choose exactly 3 forwards, 3 midfielders, 4 defenders and 2 goalkeepers.');return}try{const saved=await api('profile/squad',{authToken,squad:ids});profile=saved.profile;renderProfile();$('detail').close();toast('Ranked squad saved to your account.')}catch(error){toast(error.message)}}if(e.target.id==='dailyRewardDone'||e.target.id==='packDone')$('detail').close()});
+unlockSound();
+const syncSound=()=>{const on=soundOn(),b=$('soundToggle');b.textContent=on?'🔊':'🔇';b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',on?'Match sounds on. Tap to mute':'Match sounds off. Tap to turn on')};
+$('soundToggle').onclick=()=>{setSound(!soundOn());syncSound();play('click')};syncSound();
 $('create').onclick=()=>start(false,false);$('join').onclick=()=>start(false,true);$('practice').onclick=()=>start(true,false);$('editRankedSquad').onclick=rankedSquadDialog;$('rankedPlay').onclick=startRanked;$('signIn').onclick=()=>authAction('login');$('register').onclick=()=>authAction('register');$('signOut').onclick=signOut;$('spinDaily').onclick=spinDaily;$('openPack').onclick=openPlayerPack;
 $('joinCode').value=new URLSearchParams(location.search).get('room')||'';
 // An invitation link opens straight to a join card for that room.

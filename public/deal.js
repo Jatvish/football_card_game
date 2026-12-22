@@ -10,6 +10,7 @@ export function alreadyDealt(match) { return seen().includes(match); }
 function markDealt(match) {
   try { sessionStorage.setItem(SEEN_KEY, JSON.stringify([...seen().slice(-20), match])); } catch {}
 }
+import {play} from './sound.js';
 export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 const text = (tag, className, value) => {
@@ -65,6 +66,7 @@ export function playDeal({match, you, rival, penalties = false}) {
       overlay.classList.add('dealing');
       caption.textContent = penalties ? 'Dealing penalty takers and keepers…' : 'Dealing 12 cards to each manager…';
     }, 1350));
+    for (let i = 0; i < 8; i++) timers.push(setTimeout(() => play('deal'), 1400 + i * 130));
     timers.push(setTimeout(() => { caption.textContent = 'Kick-off!'; }, 2550));
     timers.push(setTimeout(finish, 3000));
   });
