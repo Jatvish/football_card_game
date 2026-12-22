@@ -73,4 +73,12 @@ Recommended low-cost setup: keep the Node web service on Render and use Neon Pos
 
 Use **one Render web-service instance** for now. Live match rooms remain in server memory: a restart/deploy clears active rooms, and rooms expire after two hours without activity. Ranked accounts, cards, XP, rating, rewards, mastery and match history persist in PostgreSQL. Ranked currently plays against Coach AI; online PvP ranked matchmaking is not included yet. The weekly leaderboard ranks managers who have completed Ranked matches.
 
+Security settings:
+
+- The database connection always verifies the server's TLS certificate. Neon's certificates come from a public authority that Node already trusts, so a Neon URL with `sslmode=require` (or `sslmode=verify-full`) needs nothing else. For a provider with a private certificate authority, put its PEM certificate in `PG_CA_CERT`.
+- Set `CLIENT_IP_HEADER=true-client-ip` on Render (already in `render.yaml`) so the room and sign-in limits count each player separately. Render's edge rewrites that header with the real address, and the server reads it only from requests that come through a private proxy address. Without it, every player behind Render's proxy shares one limit.
+- Failed sign-ins are limited to 8 per username and 30 per address in 15 minutes, and new accounts to 5 per address per hour.
+- Players only see messages written for them. Unexpected errors return a generic message with a short reference, and the full error is written to the server log under that reference.
+- A finished Ranked result is saved in the background, so a slow or failing database can't freeze the end-of-match screen. A failed save is retried at most every 15 seconds while the player is on that screen.
+
 Session tokens are kept by the browser and sent only in POST bodies, never invitation links. Mutations reject stale match/turn identifiers, cross-origin browser requests, oversized bodies and unauthorized players. The included room-creation rate cap is a basic safeguard; a public competitive launch should add distributed rate limiting, stronger abuse monitoring, automated backups and a proper matchmaking service.

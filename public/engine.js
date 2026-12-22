@@ -1,4 +1,9 @@
 // Pure shared rules: the browser previews; the server remains authoritative.
+// An error whose message is safe to show to players. Anything else is
+// reported to them as a generic server error and logged on the server.
+export class GameError extends Error {
+  constructor(message, status = 400) { super(message); this.name = 'GameError'; this.status = status; }
+}
 export const CAP = 3;
 // Tuning knobs in one place (also the values to copy into the Roblox port).
 // defenceBaseline: organised-defence bonus so a normal attack is a coin flip, not a near-certain goal.
@@ -128,15 +133,15 @@ export function requiredCards(player,kind,cap=CAP){
   return player.cards.filter(c=>cats.includes(c.category)&&cap-(player.uses[c.id]||0)===turns).map(c=>c.id);
 }
 export function validateLineup(player,ids,kind,cap=CAP){
-  if(!Array.isArray(ids)||ids.length!==3||new Set(ids).size!==3)throw Error('Choose three different cards.');
+  if(!Array.isArray(ids)||ids.length!==3||new Set(ids).size!==3)throw new GameError('Choose three different cards.');
   const selected=ids.map(id=>player.cards.find(c=>c.id===id));
   selected.forEach((c,i)=>{
-    if(!c)throw Error('That card is not in your squad.');
-    if((player.uses[c.id]||0)>=cap)throw Error(c.name+' is exhausted.');
-    if(kind==='attack'?!['F','M'].includes(c.category):(i===2?c.category!=='G':c.category!=='D'))throw Error('Choose the correct card type for each role.');
+    if(!c)throw new GameError('That card is not in your squad.');
+    if((player.uses[c.id]||0)>=cap)throw new GameError(c.name+' is exhausted.');
+    if(kind==='attack'?!['F','M'].includes(c.category):(i===2?c.category!=='G':c.category!=='D'))throw new GameError('Choose the correct card type for each role.');
   });
   const missing=requiredCards(player,kind,cap).filter(id=>!ids.includes(id));
-  if(missing.length)throw Error('Use '+missing.map(id=>player.cards.find(c=>c.id===id).name).join(', ')+' now so every card can finish its three uses.');
+  if(missing.length)throw new GameError('Use '+missing.map(id=>player.cards.find(c=>c.id===id).name).join(', ')+' now so every card can finish its three uses.');
   return selected;
 }
 export function lineups(player,kind,cap=CAP){

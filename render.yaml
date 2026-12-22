@@ -13,3 +13,5 @@ services:
         value: "5"
       - key: APP_TIME_ZONE
         value: Asia/Kolkata
+      - key: CLIENT_IP_HEADER
+        value: true-client-ip

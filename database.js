@@ -1,5 +1,6 @@
 import {createHash,randomBytes,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
+import {GameError} from './public/engine.js';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dirname,join} from 'node:path';
@@ -29,14 +30,26 @@ const achievementCatalog={
   mission_hero:{name:'Mission Hero',description:'Complete all daily missions in one day.'}
 };
 
+// TLS settings for the Postgres pool. The server certificate is always verified
+// (hostname and chain) whenever TLS is used. Neon and most hosted providers use a
+// public CA that Node already trusts; for a private CA, put the PEM text in
+// PG_CA_CERT. sslmode is read here and removed from the URL, because pg would
+// otherwise let the URL's sslmode override these settings.
+function poolConnection(connectionString,env=process.env){
+  const url=new URL(connectionString);
+  const mode=(url.searchParams.get('sslmode')||'').toLowerCase();
+  for(const key of ['sslmode','sslrootcert','uselibpqcompat'])url.searchParams.delete(key);
+  const ca=env.PG_CA_CERT?String(env.PG_CA_CERT).replace(/\\n/g,'\n'):undefined;
+  if(mode==='disable')return {connectionString:url.toString(),ssl:false};
+  const wantsTls=Boolean(mode)||Boolean(ca)||/\.neon\.tech$/i.test(url.hostname);
+  return {connectionString:url.toString(),ssl:wantsTls?{rejectUnauthorized:true,...(ca?{ca}:{})}:undefined};
+}
+
 export async function createDatabase(cards){
   const connectionString=process.env.DATABASE_URL;
   if(!connectionString)return null;
   const {Pool}=await import('pg');
-  const parsed=new URL(connectionString);
-  const ssl=parsed.searchParams.get('sslmode')==='require'||/neon\.tech$/i.test(parsed.hostname)
-    ?{rejectUnauthorized:false}:undefined;
-  const pool=new Pool({connectionString,ssl,max:Number(process.env.PG_POOL_MAX||5),idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
+  const pool=new Pool({...poolConnection(connectionString),max:Number(process.env.PG_POOL_MAX||5),idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
   await pool.query('SELECT 1');
   const migration=await readFile(join(root,'migrations','001_initial.sql'),'utf8');
   await pool.query(migration);
@@ -94,13 +107,13 @@ export async function createDatabase(cards){
   }
   async function register(username,password){
     const clean=String(username||'').trim();
-    if(!/^[a-zA-Z0-9_]{3,18}$/.test(clean))throw Error('Choose a username with 3–18 letters, numbers or underscores.');
-    if(typeof password!=='string'||password.length<10||password.length>128)throw Error('Password must contain at least 10 characters.');
+    if(!/^[a-zA-Z0-9_]{3,18}$/.test(clean))throw new GameError('Choose a username with 3–18 letters, numbers or underscores.');
+    if(typeof password!=='string'||password.length<10||password.length>128)throw new GameError('Password must contain at least 10 characters.');
     const passwordHash=await hashPassword(password),starter=starterCardIds(cards);
     return transaction(async client=>{
       let account;
       try{const result=await client.query('INSERT INTO fw_accounts(username,password_hash) VALUES($1,$2) RETURNING id,username',[clean.toLowerCase(),passwordHash]);account=result.rows[0]}
-      catch(error){if(error.code==='23505')throw Error('That username is already taken.');throw error}
+      catch(error){if(error.code==='23505')throw new GameError('That username is already taken.');throw error}
       const squad=starter;
       await client.query('INSERT INTO fw_ranked_profiles(account_id,squad) VALUES($1,$2::jsonb)',[account.id,JSON.stringify(squad)]);
       for(const id of starter)await client.query(`INSERT INTO fw_cards(account_id,card_id,source) VALUES($1,$2,'starter')`,[account.id,id]);
@@ -110,7 +123,7 @@ export async function createDatabase(cards){
   }
   async function login(username,password){
     const result=await pool.query('SELECT id,username,password_hash FROM fw_accounts WHERE username=$1',[String(username||'').trim().toLowerCase()]);
-    const account=result.rows[0];if(!account||!await passwordMatches(String(password||''),account.password_hash))throw Error('Username or password is incorrect.');
+    const account=result.rows[0];if(!account||!await passwordMatches(String(password||''),account.password_hash))throw new GameError('Username or password is incorrect.');
     return transaction(async client=>({token:await newSession(client,account.id),user:{username:account.username},profile:await profileWith(client,account.id,account.username)}));
   }
   async function session(token){
@@ -122,14 +135,14 @@ export async function createDatabase(cards){
   async function getProfile(account){return profileWith(pool,account.id,account.username)}
   async function setSquad(account,ids){
     const profile=await getProfile(account);
-    if(!validSquad(ids,profile.owned,cards))throw Error('Your squad must use only owned cards: 3 forwards, 3 midfielders, 4 defenders and 2 goalkeepers.');
+    if(!validSquad(ids,profile.owned,cards))throw new GameError('Your squad must use only owned cards: 3 forwards, 3 midfielders, 4 defenders and 2 goalkeepers.');
     await pool.query('UPDATE fw_ranked_profiles SET squad=$2::jsonb,updated_at=now() WHERE account_id=$1',[account.id,JSON.stringify(ids)]);
     return getProfile(account);
   }
   async function claimSpin(account){
     return transaction(async client=>{
       const daily=await getDaily(client,account.id,true);
-      if(daily.spin_claimed)throw Error('Your daily spin has already been claimed. Come back tomorrow.');
+      if(daily.spin_claimed)throw new GameError('Your daily spin has already been claimed. Come back tomorrow.');
       const outcomes=[{type:'xp',amount:30,label:'30 Manager XP',weight:28},{type:'xp',amount:50,label:'50 Manager XP',weight:25},{type:'xp',amount:80,label:'80 Manager XP',weight:16},{type:'pack',amount:1,label:'One player pack',weight:18},{type:'xp',amount:120,label:'120 Manager XP',weight:8},{type:'pack',amount:2,label:'Two player packs',weight:5}];
       const total=outcomes.reduce((n,x)=>n+x.weight,0);let roll=Math.random()*total,reward=outcomes.at(-1);
       for(const item of outcomes){roll-=item.weight;if(roll<0){reward=item;break}}
@@ -146,11 +159,11 @@ export async function createDatabase(cards){
   async function openPack(account){
     return transaction(async client=>{
       const p=await client.query('SELECT packs FROM fw_ranked_profiles WHERE account_id=$1 FOR UPDATE',[account.id]);
-      if(!p.rows[0]||p.rows[0].packs<1)throw Error('You do not have a player pack yet. Claim your daily spin; some spins award player packs.');
+      if(!p.rows[0]||p.rows[0].packs<1)throw new GameError('You do not have a player pack yet. Claim your daily spin; some spins award player packs.');
       const own=await client.query('SELECT card_id FROM fw_cards WHERE account_id=$1',[account.id]);
       const owned=new Set(own.rows.map(x=>x.card_id));
       const locked=cards.filter(c=>!owned.has(c.id));
-      if(!locked.length)throw Error('You already own every player card.');
+      if(!locked.length)throw new GameError('You already own every player card.');
       const picks=[];
       for(let i=0;i<3&&locked.length;i++){
         const available=locked.filter(c=>!picks.includes(c));if(!available.length)break;
@@ -212,4 +225,4 @@ export async function createDatabase(cards){
   return {pool,register,login,session,logout,getProfile,setSquad,claimSpin,openPack,recordRankedResult,leaderboard,close:()=>pool.end()};
 }
 
-export const dbInternals={starterCardIds,validSquad,achievementCatalog,dateKey};
+export const dbInternals={starterCardIds,validSquad,achievementCatalog,dateKey,poolConnection};
