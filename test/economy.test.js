@@ -45,3 +45,9 @@ test('divisions follow rating and pay each promotion once',()=>{
  assert.equal(promotionCoins(10,1039),0);assert.equal(promotionCoins(10,1040),DIVISIONS.find(d=>d.id===9).reward);
  assert.equal(promotionCoins(10,1100),300+400,'skipping a division pays both');assert.equal(promotionCoins(8,1100),0,'already reached');
 });
+import {WEEKLY,weekStart,daysLeftInWeek} from '../public/economy.js';
+test('weekly events reset on Monday',()=>{
+ assert.equal(weekStart('2026-12-22'),'2026-12-21');assert.equal(weekStart('2026-12-21'),'2026-12-21');assert.equal(weekStart('2026-12-27'),'2026-12-21');assert.equal(weekStart('2027-01-01'),'2026-12-28');
+ assert.equal(daysLeftInWeek('2026-12-21'),7);assert.equal(daysLeftInWeek('2026-12-27'),1);
+ assert.equal(new Set(WEEKLY.map(o=>o.id)).size,WEEKLY.length);
+});

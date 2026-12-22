@@ -1,7 +1,7 @@
 import {createHash,randomBytes,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {GameError} from './public/engine.js';
-import {COINS,PACKS,packById,drawPack,dailyMarket,tierOf,matchCoins,masteryLevel,trainingCost,divisionFor,promotionCoins} from './public/economy.js';
+import {COINS,PACKS,packById,drawPack,dailyMarket,tierOf,matchCoins,masteryLevel,trainingCost,divisionFor,promotionCoins,WEEKLY,weekStart,daysLeftInWeek} from './public/economy.js';
 import {readdir} from 'node:fs/promises';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -219,6 +219,8 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
       await client.query(`UPDATE fw_daily_progress SET matches=$2,wins=$3,goals=$4,midfielder_goals=$5,defensive_stops=$6,claimed_missions=$7::jsonb WHERE account_id=$1 AND day=$8`,[account.id,next.matches,next.wins,next.goals,next.midfielder_goals,next.defensive_stops,JSON.stringify(newClaimed),dateKey(daily.day)]);
       await client.query(`UPDATE fw_ranked_profiles SET xp=$2,rating=greatest(0,rating+$3),wins=$4,losses=$5,streak=$6,best_streak=$7,achievements=$8::jsonb,coins=coins+$9,best_division=$10,updated_at=now() WHERE account_id=$1`,[account.id,newXp,ratingDelta,wins,losses,streak,bestStreak,JSON.stringify([...achievements]),coins,bestAfter]);
       await client.query(`INSERT INTO fw_ranked_matches(account_id,match_id,won,score_for,score_against,goals,midfielder_goals,defensive_stops,mvp_card_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[account.id,matchId,won,result.scoreFor,result.scoreAgainst,result.goals,result.midfielderGoals,result.defensiveStops,result.mvpCardId||null]);
+      // Weekly events count finished matches only (a forfeit counts nothing).
+      if(!result.forfeit)await client.query(`INSERT INTO fw_weekly_progress(account_id,week,matches,wins,goals,clean_sheets) VALUES($1,$2,1,$3,$4,$5) ON CONFLICT(account_id,week) DO UPDATE SET matches=fw_weekly_progress.matches+1,wins=fw_weekly_progress.wins+EXCLUDED.wins,goals=fw_weekly_progress.goals+EXCLUDED.goals,clean_sheets=fw_weekly_progress.clean_sheets+EXCLUDED.clean_sheets`,[account.id,weekStart(today()),won?1:0,result.goals||0,result.scoreAgainst===0?1:0]);
       for(const item of result.cardMastery||[]){
         await client.query(`INSERT INTO fw_card_mastery(account_id,card_id,xp,appearances,goals,defensive_stops) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(account_id,card_id) DO UPDATE SET xp=fw_card_mastery.xp+EXCLUDED.xp,appearances=fw_card_mastery.appearances+EXCLUDED.appearances,goals=fw_card_mastery.goals+EXCLUDED.goals,defensive_stops=fw_card_mastery.defensive_stops+EXCLUDED.defensive_stops,updated_at=now()`,[account.id,item.cardId,item.xp,item.appearances,item.goals,item.defensiveStops]);
       }
@@ -269,6 +271,34 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
       return {...result,profile:await profileWith(client,account.id,account.username)};
     });
   }
+  // Weekly events: progress on each objective and which rewards were claimed.
+  function weeklyView(row,day){
+    const claimed=row?.claimed||[];
+    return {week:weekStart(day),daysLeft:daysLeftInWeek(day),objectives:WEEKLY.map(o=>{const progress=Math.min(o.target,row?.[o.stat]||0);return {...o,progress,done:progress>=o.target,claimed:claimed.includes(o.id)}})};
+  }
+  async function weekly(account){
+    const day=today(),r=await pool.query('SELECT * FROM fw_weekly_progress WHERE account_id=$1 AND week=$2',[account.id,weekStart(day)]);
+    return {...weeklyView(r.rows[0],day),profile:await getProfile(account)};
+  }
+  async function claimWeekly(account,id,random=Math.random){
+    const objective=WEEKLY.find(o=>o.id===id);if(!objective)throw new GameError('That event objective does not exist.');
+    const day=today(),week=weekStart(day);
+    return transaction(async client=>{
+      const r=await client.query('SELECT * FROM fw_weekly_progress WHERE account_id=$1 AND week=$2 FOR UPDATE',[account.id,week]);
+      const row=r.rows[0],view=weeklyView(row,day).objectives.find(o=>o.id===id);
+      if(view.claimed)throw new GameError('You have already claimed that reward this week.');
+      if(!view.done)throw new GameError(`Finish "${objective.name}" first (${view.progress}/${objective.target}).`);
+      await client.query('UPDATE fw_weekly_progress SET claimed=claimed||$3::jsonb WHERE account_id=$1 AND week=$2',[account.id,week,JSON.stringify([id])]);
+      let result={cards:[],coinsBack:0};
+      if(objective.reward.pack){const pack=packById(objective.reward.pack);result={...await spend(account,'event:'+id,0,drawPack(pack,cards,random),client),pack:pack.id}}
+      if(objective.reward.coins){
+        await client.query('UPDATE fw_ranked_profiles SET coins=coins+$2,updated_at=now() WHERE account_id=$1',[account.id,objective.reward.coins]);
+        await client.query('INSERT INTO fw_shop_purchases(account_id,item,price,coins_back,day) VALUES($1,$2,0,$3,$4)',[account.id,'event:'+id,objective.reward.coins,day]);
+      }
+      const after=await client.query('SELECT * FROM fw_weekly_progress WHERE account_id=$1 AND week=$2',[account.id,week]);
+      return {...result,objective:id,coins:objective.reward.coins||0,...weeklyView(after.rows[0],day),profile:await profileWith(client,account.id,account.username)};
+    });
+  }
   // Training: raise an owned card's mastery by one level for coins.
   async function trainCard(account,cardId){
     const card=cards.find(c=>c.id===cardId);if(!card)throw new GameError('That player is not in the game.');
@@ -292,7 +322,7 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
     const result=await pool.query(`SELECT a.username,p.rating,count(*) FILTER(WHERE m.won)::int AS wins,count(*) FILTER(WHERE NOT m.won)::int AS losses FROM fw_ranked_matches m JOIN fw_accounts a ON a.id=m.account_id JOIN fw_ranked_profiles p ON p.account_id=a.id WHERE m.created_at>=date_trunc('week',now()) GROUP BY a.id,a.username,p.rating ORDER BY wins DESC,p.rating DESC,count(*) DESC LIMIT 10`);
     return result.rows.map((x,i)=>({rank:i+1,username:x.username,rating:x.rating,wins:x.wins,losses:x.losses}));
   }
-  return {pool,register,login,session,logout,getProfile,setSquad,claimSpin,openPack,recordRankedResult,shop,buyPack,buyCard,trainCard,leaderboard,close:()=>pool.end()};
+  return {pool,register,login,session,logout,getProfile,setSquad,claimSpin,openPack,recordRankedResult,shop,buyPack,buyCard,trainCard,weekly,claimWeekly,leaderboard,close:()=>pool.end()};
 }
 
 // Rating change for a result, matching the score used in recordRankedResult.

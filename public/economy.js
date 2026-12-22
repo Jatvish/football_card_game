@@ -99,3 +99,23 @@ export const nextDivision = rating => DIVISIONS.find(d => d.min > rating) || nul
 export function promotionCoins(bestBefore, rating) {
   return DIVISIONS.filter(d => d.id < bestBefore && rating >= d.min).reduce((s, d) => s + d.reward, 0);
 }
+
+// Weekly events: Ranked objectives that reset every Monday (in the app's time zone).
+// Each pays once per week, in coins or a free pack drawn with the shop's odds.
+export const WEEKLY = [
+  {id: 'play5', name: 'Play 5 Ranked matches', stat: 'matches', target: 5, reward: {coins: 600}},
+  {id: 'win3', name: 'Win 3 Ranked matches', stat: 'wins', target: 3, reward: {pack: 'standard'}},
+  {id: 'goals10', name: 'Score 10 goals', stat: 'goals', target: 10, reward: {coins: 800}},
+  {id: 'clean2', name: 'Keep 2 clean sheets', stat: 'clean_sheets', target: 2, reward: {pack: 'premium'}},
+  {id: 'win8', name: 'Win 8 Ranked matches', stat: 'wins', target: 8, reward: {pack: 'icon'}}
+];
+// Monday of the week holding a YYYY-MM-DD day, as YYYY-MM-DD.
+export function weekStart(day) {
+  const d = new Date(day + 'T00:00:00Z'), back = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - back);
+  return d.toISOString().slice(0, 10);
+}
+export function daysLeftInWeek(day) {
+  const back = (new Date(day + 'T00:00:00Z').getUTCDay() + 6) % 7;
+  return 7 - back;
+}

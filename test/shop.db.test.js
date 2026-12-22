@@ -89,3 +89,17 @@ test('training raises mastery one level for coins, and promotions pay once',{ski
  const again=await store.recordRankedResult(account,'p3',{...base,won:true,ratingDelta:16});
  assert.equal(again.reward.promotion,null,'returning to a division already reached pays nothing');
 });
+
+test('weekly events track finished Ranked matches and pay each reward once',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ const base={scoreFor:2,scoreAgainst:0,goals:2,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
+ for(let i=0;i<5;i++)await store.recordRankedResult(account,'w'+i,{...base,won:i<3,ratingDelta:i<3?10:-10});
+ await store.recordRankedResult(account,'wf',{...base,won:false,forfeit:true,ratingDelta:-20});
+ const w=await store.weekly(account),get=id=>w.objectives.find(o=>o.id===id);
+ assert.deepEqual([get('play5').progress,get('win3').progress,get('goals10').progress,get('clean2').progress],[5,3,10,2],'the forfeit counts nothing');
+ const coinsBefore=w.profile.coins,c=await store.claimWeekly(account,'play5');
+ assert.equal(c.profile.coins,coinsBefore+600);assert.equal(c.objectives.find(o=>o.id==='play5').claimed,true);
+ await assert.rejects(store.claimWeekly(account,'play5'),/already claimed/);
+ await assert.rejects(store.claimWeekly(account,'win8'),/Finish "Win 8 Ranked matches" first \(3\/8\)/);
+ const p=await store.claimWeekly(account,'clean2',()=>0.5);assert.equal(p.cards.length,4);assert.equal(p.pack,'premium');
+});

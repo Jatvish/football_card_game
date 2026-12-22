@@ -296,7 +296,7 @@ export function createApp(options={}){
     if(req.method!=='POST')return json(res,405,{error:'Use POST.'});
     if(req.headers.origin){let host=null;try{host=new URL(req.headers.origin).host}catch{}if(host!==req.headers.host)return json(res,403,{error:'Cross-origin request rejected.'})}
     const b=await body(req);
-    if(path==='/api/auth/register'||path==='/api/auth/login'||path==='/api/auth/me'||path==='/api/auth/logout'||path==='/api/profile/squad'||path==='/api/rewards/spin'||path==='/api/rewards/open-pack'||path==='/api/leaderboard'||path.startsWith('/api/shop')){
+    if(path==='/api/auth/register'||path==='/api/auth/login'||path==='/api/auth/me'||path==='/api/auth/logout'||path==='/api/profile/squad'||path==='/api/rewards/spin'||path==='/api/rewards/open-pack'||path==='/api/leaderboard'||path.startsWith('/api/shop')||path==='/api/events'||path==='/api/events/claim'){
      if(!store)return json(res,503,{error:'Account and Ranked features need a PostgreSQL database. Add DATABASE_URL in your Render environment settings.'});
      const ip=clientIp(req);
      if(path==='/api/auth/register'){
@@ -321,6 +321,8 @@ export function createApp(options={}){
      if(path==='/api/shop')return json(res,200,await store.shop(account));
      if(path==='/api/shop/buy-pack')return json(res,200,await store.buyPack(account,String(b.pack||'')));
      if(path==='/api/shop/buy-card')return json(res,200,await store.buyCard(account,String(b.card||'')));
+     if(path==='/api/events')return json(res,200,await store.weekly(account));
+     if(path==='/api/events/claim')return json(res,200,await store.claimWeekly(account,String(b.id||'')));
      if(path==='/api/shop/train')return json(res,200,await store.trainCard(account,String(b.card||'')));
      return json(res,404,{error:'Unknown action.'});
     }

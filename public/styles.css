@@ -770,3 +770,20 @@ footer{font-size:8px;line-height:1.6;flex-direction:column;gap:8px}
 .stat-scorers span{font-size:12px;padding:4px 8px;border-radius:12px;background:#ffffff10}
 .stat-scorers .you{border:1px solid var(--lime)}.stat-scorers .them{border:1px solid #ff8a65}
 .stat-bar.even{background:#ffffff1a}
+/* ---- Weekly events ---- */
+.events-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 12px}
+.events-head p{margin:0;font-size:13px;color:var(--muted,#a9b5a0)}
+.events-left{font-size:11px;font-weight:900;letter-spacing:1px;padding:5px 10px;border-radius:12px;background:#f6d46b;color:#1d1606;text-transform:uppercase}
+.events-list{display:grid;gap:10px}
+.event{display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:14px;padding:12px;border:1px solid #3d5130;border-radius:10px;background:#101a12}
+.event.ready{border-color:var(--lime);box-shadow:0 0 0 1px var(--lime) inset,0 0 18px #c6f45d33}
+.event.claimed{opacity:.6}
+.event-reward{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px}
+.event-pack{display:grid;place-items:center;width:30px;height:40px;border-radius:5px;background:linear-gradient(160deg,#ffe08a,#b8860b);color:#1d1606;font-size:10px}
+.event.pack-premium .event-pack{background:linear-gradient(160deg,#9ff0ff,#2f6fd6);color:#04122a}
+.event.pack-icon .event-pack{background:linear-gradient(160deg,#fff1c4,#c9a2ff);color:#240a3a}
+.event-body{display:grid;gap:5px}.event-body b{font-size:14px}.event-body small{color:var(--muted,#a9b5a0)}
+.event-progress{display:block;height:7px;border-radius:4px;background:#ffffff14;overflow:hidden}
+.event-progress i{display:block;height:100%;background:var(--lime);border-radius:4px}
+.event-progress i.w0{width:0}.event-progress i.w1{width:10%}.event-progress i.w2{width:20%}.event-progress i.w3{width:30%}.event-progress i.w4{width:40%}.event-progress i.w5{width:50%}.event-progress i.w6{width:60%}.event-progress i.w7{width:70%}.event-progress i.w8{width:80%}.event-progress i.w9{width:90%}.event-progress i.w10{width:100%}
+@media (max-width:620px){.event{grid-template-columns:1fr auto}.event-reward{grid-column:1/-1}}

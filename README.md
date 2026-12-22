@@ -39,6 +39,10 @@ Choose **Quick Match** (6 possessions, 2 uses per card and no forced rotation), 
 - **Sounds:** whistles at kick-off and full time, a crowd roar for goals, a thud for saves, card flicks during the deal and chimes for pack reveals and training. They are made in the browser with the Web Audio API, so there are no audio files. The speaker button in the top bar mutes them, and the choice is remembered on that device.
 - **Match stats:** the full-time screen shows a possession-by-possession timeline, side-by-side bars for goals, attacks, conversion, attack and defence power, stops, abilities and chemistry, and who finished each goal.
 
+## Weekly events
+
+The shop's **Weekly events** tab lists five Ranked objectives that reset every Monday: play 5 matches (600 coins), win 3 (Standard Pack), score 10 goals (800 coins), keep 2 clean sheets (Premium Pack) and win 8 (Icon Pack). Each reward is claimed once per week. Forfeited matches don't count. Migration `004_weekly.sql` adds the progress table.
+
 ## Coins and the shop
 
 Signed-in managers earn coins by playing: 300 for a Ranked win or 120 for a loss, plus 20 per goal, 75 for each daily mission and 250 for each new Manager Level. Leaving a Ranked match early earns nothing. New and existing accounts start with 1,000 coins. There are no real-money purchases.
