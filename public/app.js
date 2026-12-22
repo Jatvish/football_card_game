@@ -4,6 +4,7 @@ import {TIERS,PACKS,tierOf,slotOdds,formatCoins,TRAINING,trainingCost,trainingBo
 import {playWalkout} from './walkout.js';
 import {play,unlockSound,soundOn,setSound} from './sound.js';
 import {matchStats} from './stats.js';
+import {reducedMotion,motionPref,setMotionPref,applyMotion,tutorialDone,tutorialSeen,markTip,finishTutorial,resetTutorial,tutorialTip} from './prefs.js';
 import {ABILITIES,ATTACK_ROLES,DEFENSE_ROLES,BALANCE,attack,defense,roleScore,dScore,gScore,lineups,validateLineup,evaluate,chemistryLinks,abilityOutlook} from './engine.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -139,7 +140,7 @@ async function spinDaily(){
   if(landedIndex<0)throw Error('The server returned a reward that is not on the displayed wheel.');
   const target=segments[landedIndex],rotation=360*5+(360-target.center);
   $('dailySpinStatus').textContent='Spinning… good luck!';
-  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const reduced=reducedMotion();
   const animation=wheel.animate([{transform:'rotate(0deg)'},{transform:`rotate(${rotation}deg)`}],{duration:reduced?0:4300,easing:'cubic-bezier(.10,.78,.10,1)',fill:'forwards'});
   await animation.finished;
   const unlocked=(result.reward.unlocked||[]).map(id=>db.cards.find(c=>c.id===id)).filter(Boolean);
@@ -192,7 +193,7 @@ function noteMoments(next){
 }
 function celebrate({h,penalty},view){
  {const s=penalty?h.player:h.attacker;play(h.goal?(s===view.you?'goal':'concede'):'save')}
- if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+ if(reducedMotion())return;
  const host=$('match');if(!host)return;
  const scorer=penalty?h.player:h.attacker,mine=scorer===view.you;
  const label=h.goal?'GOAL!':penalty?'SAVED!':replayModel(h).label+'!';
@@ -320,6 +321,12 @@ function metrics(a,d,m){return `<div class="metrics"><div class="metric"><small>
 function breakdown(h){return `${metrics(h.attack,h.defense,h.matchup)}<div class="math-row"><span>Weighted role stats / defensive stats</span><b>${fmt(h.attackBase)} / ${fmt(h.defenseBase)}</b></div><div class="math-row"><span>Chemistry · attack / defence</span><b>+${h.attackChem} / +${h.defChem}</b></div><div class="math-row"><span>Formation / defensive shape</span><b>${signed(h.attackShape)} / +${h.defShape}</b></div><div class="math-row"><span>Ability bonus · attack / defence</span><b>+${h.attackAbility} / +${h.defenseAbility}</b></div>${h.duels.map(d=>`<div class="math-row"><span>${esc(d.defender)} → ${esc(d.attacker)} (${d.role})</span><b>${signed(d.value)}</b></div>`).join('')}<div class="math-row"><span>Finisher vs goalkeeper matchup</span><b>${signed(h.keeperMatchup)}</b></div><div class="math-row"><span>Ability matchup bonus (total matchup capped ±6)</span><b>+${h.matchupAbility}</b></div><div class="math-row"><span>Attack − defence + matchup</span><b>${signed(h.margin)}</b></div>${h.abilities.map(a=>`<p class="section-note">✦ ${esc(a.player)} · ${esc(a.name)}: ${a.triggered?'+'+a.value+' '+a.target:'not triggered · USED'}.</p>`).join('')}`}
 function history(){return `<aside><div class="panel"><p class="eyebrow">MATCH JOURNAL</p><h3>${state.mode==='penalties'?'One kick at a time.':'Every decision counts.'}</h3><div class="timeline">${state.history.length?[...state.history].reverse().map(h=>`<details class="event"><summary><b class="${h.goal?'goal':'save'}">${replayModel(h).label}</b> · ${String(h.number).padStart(2,'0')}<br>${esc(state.players[h.attacker].name)} attacks · ${signed(h.margin)}</summary><p>${h.attackCards.map(c=>esc(c.name)).join(' / ')}<br>vs ${h.defenseCards.map(c=>esc(c.name)).join(' / ')}</p>${breakdown(h)}</details>`).join(''):`<p>${state.mode==='penalties'?'Follow each penalty and its result in the shootout panel.':'Your match story starts with the first possession.'}</p>`}</div></div><div class="panel"><p class="eyebrow">THE SMALL PRINT</p><p>${state.mode==='penalties'?'Shoot and save on alternating kicks. Your opponent cannot see your direction before both choices are locked.':'Lineups stay hidden until both managers lock in. Activating an ability spends it when the possession resolves, whether its trigger succeeds or fails.'}</p><p>${state.mode==='penalties'?'Five attempts each, then sudden death. Use all six takers before reusing one.':state.mode==='quick'?'Quick Match has no required-card rotation. Repeat a favourite while it still has a use.':'The must-play rule ensures every squad card completes its three uses by full time.'}</p><button class="text-button" data-action="squad">Inspect full squad →</button></div></aside>`}
 function lineupView(cards,roles,abilityEvents=[],{badges=[],className=''}={}){return `<div class="slots ${className}">${cards.map((c,i)=>{const ev=abilityEvents.find(a=>a.id===c.id);const feedback=ev?`<span role="status" class="ability-feedback ${ev.triggered?'triggered':'untriggered'}">${ev.triggered?'+'+ev.value+' '+String(ev.target).toUpperCase():'NOT TRIGGERED · USED'}</span>`:'';return `<button class="slot filled" data-action="info" data-id="${c.id}"><small>${roles[i]}</small>${ev?.triggered?`<span class="ability-feedback triggered above-player-bonus">✦ +${ev.value} ${String(ev.target).toUpperCase()}</span>`:''}<span class="slot-player"><img src="${esc(c.photo.src)}" alt=""><span><strong>${esc(c.name)}</strong><span class="slot-score">${c.position} · ${c.ovr} OVR ↗</span></span></span>${ev&&!ev.triggered?feedback:''}${badges[i]?`<span class="mark-badge ${badges[i].open?'open':''}">${esc(badges[i].text)}</span>`:''}</button>`}).join('')}</div>`}
+// First-match coach: one short tip per phase until the player finishes or skips it.
+function coachHTML(){
+ if(tutorialDone())return '';
+ const tip=tutorialTip(state,tutorialSeen());if(!tip)return '';
+ return `<aside class="coach" role="note" aria-label="Tutorial tip"><span class="coach-whistle" aria-hidden="true">?</span><div><b>${esc(tip.title)}</b><p>${esc(tip.text)}</p></div><div class="coach-actions"><button class="primary" data-action="tut-ok" data-id="${tip.id}">Got it</button><button class="quiet" data-action="tut-skip">Skip tutorial</button></div></aside>`;
+}
 function selection(){
  const attacking=state.you===state.attacker,kind=attacking?'attack':'defense',roles=roleNames(),locked=state.submitted;
  const ids=locked?state.ownLineup:chosen,cs=ids.map(id=>state.cards.find(c=>c.id===id));
@@ -382,7 +389,7 @@ function render(){
  const previousReplay=$('match').querySelector('.match-replay');
  const animationTimes=previousReplay?[...previousReplay.querySelectorAll('*')].flatMap(el=>el.getAnimations().map(a=>({el,name:a.animationName,time:a.currentTime}))):[];
  dealInNow=dealInPending&&!dealing;if(dealInNow)dealInPending=false;
- $('match').innerHTML=scoreboard+`<div class="match-layout"><div>${state.stage==='ended'?ended():state.stage==='shootout'?shootout():state.phase==='result'?result():state.phase==='marking'?marking():selection()}</div>${history()}</div>`;
+ $('match').innerHTML=scoreboard+coachHTML()+`<div class="match-layout"><div>${state.stage==='ended'?ended():state.stage==='shootout'?shootout():state.phase==='result'?result():state.phase==='marking'?marking():selection()}</div>${history()}</div>`;
  const nextReplay=$('match').querySelector('.match-replay');
  if(previousReplay&&nextReplay&&previousReplay.dataset.replayKey===nextReplay.dataset.replayKey){nextReplay.replaceWith(previousReplay);for(const {el,name,time} of animationTimes){const a=el.getAnimations().find(a=>a.animationName===name);if(a&&time!==null)a.currentTime=time}}
  dealInNow=false;if(state.phase==='marking'&&!dealing)revealPending=false;
@@ -471,7 +478,9 @@ $('match').addEventListener('dblclick',e=>{
 });
 
 $('match').addEventListener('click',async e=>{
- const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action;if(Date.now()<skipSlotClickUntil&&(a==='slot'||a==='choose'))return;
+ const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action;
+ if(a==='tut-ok'){markTip(b.dataset.id);if(b.dataset.id==='end')finishTutorial();lastSerialized='';render();return}
+ if(a==='tut-skip'){finishTutorial();lastSerialized='';render();toast('Tutorial off. You can replay it from Settings.');return}if(Date.now()<skipSlotClickUntil&&(a==='slot'||a==='choose'))return;
  if(a==='replay'){const replay=b.closest('.match-replay');replay.replaceWith(replay.cloneNode(true));return}
  if(a==='info')return info(b.dataset.id);if(a==='squad')return library(true);
  if(a==='home')return leave();if(a==='leave'){
@@ -541,7 +550,17 @@ $('dialogBody').addEventListener('change',e=>{if(!e.target.matches('[data-rank-s
 $('dialogBody').addEventListener('click',async e=>{if(e.target.id==='bestRankSquad'){for(const cat of ['F','M','D','G']){const need={F:3,M:3,D:4,G:2}[cat],boxes=[...document.querySelectorAll(`[data-rank-select][data-category="${cat}"]`)].map(x=>({x,c:db.cards.find(c=>c.id===x.dataset.rankSelect)})).sort((a,b)=>b.c.ovr-a.c.ovr+((profile.mastery?.[b.c.id]?.level||1)-(profile.mastery?.[a.c.id]?.level||1))/100);boxes.forEach((b,i)=>b.x.checked=i<need)}refreshRankPickerCounts();toast('Picked your highest-rated 12. Save to keep it.');return}if(e.target.id==='cancelRankSquad'){$('detail').close();return}if(e.target.id==='saveRankSquad'){const ids=[...document.querySelectorAll('[data-rank-select]:checked')].map(x=>x.dataset.rankSelect);if(!validRankSquad(ids,profile.owned)){toast('Choose exactly 3 forwards, 3 midfielders, 4 defenders and 2 goalkeepers.');return}try{const saved=await api('profile/squad',{authToken,squad:ids});profile=saved.profile;renderProfile();$('detail').close();toast('Ranked squad saved to your account.')}catch(error){toast(error.message)}}if(e.target.id==='dailyRewardDone'||e.target.id==='packDone')$('detail').close()});
 unlockSound();
 const syncSound=()=>{const on=soundOn(),b=$('soundToggle');b.textContent=on?'🔊':'🔇';b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',on?'Match sounds on. Tap to mute':'Match sounds off. Tap to turn on')};
-$('soundToggle').onclick=()=>{setSound(!soundOn());syncSound();play('click')};syncSound();
+$('soundToggle').onclick=()=>{setSound(!soundOn());syncSound();play('click')};syncSound();applyMotion();
+function settingsHTML(){
+ const motion=motionPref();
+ return `<div class="settings"><div class="setting"><div><b>Match sounds</b><small>Whistles, crowd and pack chimes.</small></div><button class="${soundOn()?'primary':'secondary'}" data-setting="sound" aria-pressed="${soundOn()}">${soundOn()?'On':'Off'}</button></div><div class="setting"><div><b>Reduce motion</b><small>Skips the deal, intro and goal animations and keeps pack reveals short. Follows your device setting when off.</small></div><button class="${motion==='reduced'?'primary':'secondary'}" data-setting="motion" aria-pressed="${motion==='reduced'}">${motion==='reduced'?'On':'Off'}</button></div><div class="setting"><div><b>First-match tutorial</b><small>${tutorialDone()?'Finished or skipped.':'Shows tips during your next match.'}</small></div><button class="secondary" data-setting="tutorial">${tutorialDone()?'Show it again':'Reset tips'}</button></div><div class="setting"><div><b>Keyboard</b><small>Tab moves between cards and buttons, Enter or Space picks, and Escape skips the deal and pack reveals.</small></div></div></div>`;
+}
+$('settingsButton').onclick=()=>openDialog('SETTINGS',settingsHTML());
+$('dialogBody').addEventListener('click',e=>{const b=e.target.closest('[data-setting]');if(!b)return;const k=b.dataset.setting;
+ if(k==='sound'){setSound(!soundOn());syncSound();play('click')}
+ if(k==='motion')setMotionPref(motionPref()==='reduced'?'auto':'reduced');
+ if(k==='tutorial'){resetTutorial();toast('Tutorial tips will show in your next match.');if(state){lastSerialized='';render()}}
+ $('dialogBody').innerHTML=settingsHTML()});
 $('create').onclick=()=>start(false,false);$('join').onclick=()=>start(false,true);$('practice').onclick=()=>start(true,false);$('editRankedSquad').onclick=rankedSquadDialog;$('rankedPlay').onclick=startRanked;$('signIn').onclick=()=>authAction('login');$('register').onclick=()=>authAction('register');$('signOut').onclick=signOut;$('spinDaily').onclick=spinDaily;$('openPack').onclick=openPlayerPack;
 $('joinCode').value=new URLSearchParams(location.search).get('room')||'';
 // An invitation link opens straight to a join card for that room.

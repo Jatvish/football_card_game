@@ -382,7 +382,7 @@ export function createApp(options={}){
     runBot(r);persistInBackground(r,store);return json(res,200,snapshot(r,idx));
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Method not allowed.'});
-   const file=path==='/'?'index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','deal.js','economy.js','walkout.js','sound.js','stats.js','styles.css'].includes(file))return json(res,404,{error:'Not found.'});
+   const file=path==='/'?'index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','deal.js','economy.js','walkout.js','sound.js','stats.js','prefs.js','styles.css'].includes(file))return json(res,404,{error:'Not found.'});
    const bytes=await readFile(join(root,'public',file));res.writeHead(200,{'Content-Type':file.endsWith('.webp')?'image/webp':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':photo?'public, max-age=86400':'no-cache'});res.end(req.method==='HEAD'?undefined:bytes);
   }catch(e){
    // Only messages written for players are sent back. Anything unexpected is

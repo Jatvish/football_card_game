@@ -11,7 +11,10 @@ function markDealt(match) {
   try { sessionStorage.setItem(SEEN_KEY, JSON.stringify([...seen().slice(-20), match])); } catch {}
 }
 import {play} from './sound.js';
-export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+import {reducedMotion} from './prefs.js';
+export {reducedMotion};
+// Escape skips the deal or the intro, like the Skip button.
+const onEscape = finish => { const h = e => { if (e.key === 'Escape') finish(); }; document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h); };
 
 const text = (tag, className, value) => {
   const el = document.createElement(tag);
@@ -54,11 +57,14 @@ export function playDeal({match, you, rival, penalties = false}) {
     const finish = () => {
       if (finished) return;
       finished = true;
+      offEsc();
       timers.forEach(clearTimeout);
       overlay.classList.add('leaving');
       setTimeout(() => { overlay.remove(); resolve(); }, 260);
     };
     skip.addEventListener('click', finish);
+    const offEsc = onEscape(finish);
+    timers.push(setTimeout(() => skip.focus({preventScroll: true}), 50));
     overlay.addEventListener('click', event => { if (event.target === overlay) finish(); });
     requestAnimationFrame(() => overlay.classList.add('shuffling'));
     timers.push(setTimeout(() => {
@@ -93,8 +99,10 @@ export function playIntro({you, rival, youOvr, rivalOvr, firstName, mode}) {
     overlay.append(text('p', 'intro-mode', label), row, text('p', 'intro-toss', firstName ? `${firstName} won the coin toss and goes first` : ''));
     document.body.append(overlay);
     let done = false;
-    const finish = () => { if (done) return; done = true; overlay.classList.add('leaving'); setTimeout(() => { overlay.remove(); resolve(); }, 250); };
+    let offEsc = () => {};
+    const finish = () => { if (done) return; done = true; offEsc(); overlay.classList.add('leaving'); setTimeout(() => { overlay.remove(); resolve(); }, 250); };
     overlay.addEventListener('click', finish);
+    offEsc = onEscape(finish);
     setTimeout(finish, 2100);
   });
 }

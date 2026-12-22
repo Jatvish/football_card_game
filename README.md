@@ -34,6 +34,13 @@ Choose **Quick Match** (6 possessions, 2 uses per card and no forced rotation), 
 - **Divisions:** Ranked rating places you in Division 10 up to the Elite Division. Reaching a division for the first time pays a one-off coin reward (300 to 3,000 coins), shown on the match rewards screen. Migration `003_progression.sql` stores the best division reached.
 - **Pick my best 12:** the Ranked squad dialog can fill your squad with your highest-rated players in one tap.
 
+## Tutorial, settings and accessibility
+
+- **First-match tutorial:** a short tip appears for each phase of your first match (attacking, defending, marking, results, penalties, full time). "Got it" moves on and "Skip tutorial" turns it off. Settings can show it again.
+- **Settings (⚙):** match sounds, reduce motion (skips the deal, intro and goal animations even if the device doesn't ask for it) and the tutorial.
+- **Keyboard:** Tab moves between cards and buttons, Enter or Space picks, and Escape skips the deal, the intro and pack reveals. Focus is always outlined.
+- **Phones:** the top bar wraps onto two rows and the menu scrolls sideways.
+
 ## Sounds and match stats
 
 - **Sounds:** whistles at kick-off and full time, a crowd roar for goals, a thud for saves, card flicks during the deal and chimes for pack reveals and training. They are made in the browser with the Web Audio API, so there are no audio files. The speaker button in the top bar mutes them, and the choice is remembered on that device.

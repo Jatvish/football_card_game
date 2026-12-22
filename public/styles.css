@@ -787,3 +787,26 @@ footer{font-size:8px;line-height:1.6;flex-direction:column;gap:8px}
 .event-progress i{display:block;height:100%;background:var(--lime);border-radius:4px}
 .event-progress i.w0{width:0}.event-progress i.w1{width:10%}.event-progress i.w2{width:20%}.event-progress i.w3{width:30%}.event-progress i.w4{width:40%}.event-progress i.w5{width:50%}.event-progress i.w6{width:60%}.event-progress i.w7{width:70%}.event-progress i.w8{width:80%}.event-progress i.w9{width:90%}.event-progress i.w10{width:100%}
 @media (max-width:620px){.event{grid-template-columns:1fr auto}.event-reward{grid-column:1/-1}}
+/* ---- Tutorial coach, settings, reduced motion, keyboard focus ---- */
+.coach{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;margin:0 0 14px;padding:14px 16px;border:1px solid #f6d46b;border-radius:12px;background:linear-gradient(120deg,#33290c,#141a10 70%);box-shadow:0 8px 24px #0006;animation:card-unlock .4s ease both}
+.coach-whistle{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#f6d46b;color:#1d1606;font-weight:900;font-size:18px}
+.coach b{display:block;color:#f6d46b;font-size:15px}.coach p{margin:3px 0 0;font-size:13px;line-height:1.45}
+.coach-actions{display:flex;flex-direction:column;gap:6px}
+@media (max-width:620px){.coach{grid-template-columns:auto 1fr}.coach-actions{grid-column:1/-1;flex-direction:row}.coach-actions button{flex:1}}
+.settings{display:grid;gap:10px}
+.setting{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px;border:1px solid #3d5130;border-radius:10px;background:#101a12}
+.setting b{display:block}.setting small{display:block;margin-top:3px;color:var(--muted,#a9b5a0)}
+.setting button{min-width:120px}
+.reduce-motion *,.reduce-motion *::before,.reduce-motion *::after{animation-duration:.001s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.001s!important;scroll-behavior:auto!important}
+.reduce-motion .celebration,.reduce-motion .walkout-beams{display:none!important}
+:focus-visible{outline:3px solid #f6d46b!important;outline-offset:2px}
+.player-card:has(.card-select:focus-visible){box-shadow:0 0 0 3px #f6d46b}
+/* Phones: the top bar wraps onto two rows and the menu scrolls sideways instead of squashing labels. */
+.show-sm{display:none}
+@media(max-width:760px){
+ .masthead{flex-wrap:wrap;row-gap:10px}
+ .masthead nav{width:100%;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+ .masthead nav::-webkit-scrollbar{display:none}
+ .masthead nav button{flex:none;white-space:nowrap;padding:8px 10px}
+ .hide-sm{display:none}.show-sm{display:inline}
+}
