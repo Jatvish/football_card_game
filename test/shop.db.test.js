@@ -65,7 +65,9 @@ test('two purchases at once cannot spend the same coins twice',{skip},async()=>{
  await store.pool.query('UPDATE fw_ranked_profiles SET coins=1500 WHERE account_id=$1',[account.id]);
  const results=await Promise.allSettled([store.buyPack(account,'standard'),store.buyPack(account,'standard')]);
  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
- const coins=(await store.getProfile(account)).coins;assert.ok(coins>=300&&coins<1500,'charged exactly once');
+ const log=await store.pool.query(`SELECT count(*)::int AS n FROM fw_shop_purchases WHERE account_id=$1 AND item LIKE 'pack:%'`,[account.id]);
+ assert.equal(log.rows[0].n,1,'charged exactly once');
+ assert.equal((await store.getProfile(account)).coins,1500-1200+results.find(r=>r.status==='fulfilled').value.coinsBack+ach(results.find(r=>r.status==='fulfilled').value));
 });
 test('Ranked results pay coins for the result, goals and missions, but not for a forfeit',{skip},async()=>{
  const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
@@ -115,7 +117,29 @@ test('match achievements pay coins once, and the all-time table ranks by rating'
  assert.deepEqual(a.reward.achievements.map(x=>x.id).sort(),['clean_sheet','division_1','first_win','hat_trick']);
  assert.equal(a.reward.achievementCoins,200+250+300+2000);
  const b=await store.recordRankedResult(account,'a2',{...base,won:true,ratingDelta:1});
- assert.deepEqual(b.reward.achievements,[],'nothing pays twice');
+ const again=b.reward.achievements.map(x=>x.id);for(const id of ['clean_sheet','division_1','first_win','hat_trick'])assert.ok(!again.includes(id),id+' pays only once');
  const table=await store.allTimeLeaderboard(account);
- assert.equal(table.leaderboard[0].username,reg.profile.username);assert.equal(table.you.rank,1);
+ const ratings=table.leaderboard.map(r=>r.rating);assert.deepEqual(ratings,[...ratings].sort((x,y)=>y-x),'sorted by rating');
+ const higher=await store.pool.query('SELECT count(*)::int AS n FROM fw_ranked_profiles WHERE wins+losses>0 AND rating>$1',[table.you.rating]);
+ assert.equal(table.you.username,reg.profile.username);assert.equal(table.you.rank,higher.rows[0].n+1);
+});
+
+test('players who were already high-rated before divisions existed are not paid for their current division',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ await store.pool.query('UPDATE fw_ranked_profiles SET rating=1650,best_division=10 WHERE account_id=$1',[account.id]);
+ await createDatabase(cards,url).then(s=>s.close());// startup runs the migrations again
+ assert.equal((await store.getProfile(account)).bestDivision,2);
+ const base={scoreFor:0,scoreAgainst:1,goals:0,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
+ const loss=await store.recordRankedResult(account,'old1',{...base,won:false,ratingDelta:-12});
+ assert.equal(loss.reward.promotion,null);
+});
+
+test('claiming a weekly reward while a match is being saved does not deadlock',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token);
+ const base={scoreFor:1,scoreAgainst:0,goals:1,midfielderGoals:0,defensiveStops:0,mvpCardId:null,cardMastery:[]};
+ for(let i=0;i<5;i++)await store.recordRankedResult(account,'d'+i,{...base,won:false,ratingDelta:-1});
+ for(let round=0;round<5;round++){
+  const results=await Promise.allSettled([store.recordRankedResult(account,'dx'+round,{...base,won:false,ratingDelta:-1}),round===0?store.claimWeekly(account,'play5'):store.weekly(account)]);
+  assert.deepEqual(results.map(r=>r.status),['fulfilled','fulfilled'],results.map(r=>r.reason?.message).join(' '));
+ }
 });

@@ -118,10 +118,10 @@ Use **one Render web-service instance** for now. Live match rooms remain in serv
 
 Security settings:
 
-- The database connection always verifies the server's TLS certificate. Neon's certificates come from a public authority that Node already trusts, so a Neon URL with `sslmode=require` (or `sslmode=verify-full`) needs nothing else. For a provider with a private certificate authority, put its PEM certificate in `PG_CA_CERT`.
+- The database connection always verifies the server's TLS certificate. Neon's certificates come from a public authority that Node already trusts, so a Neon URL with `sslmode=require` (or `sslmode=verify-full`) needs nothing else. For a provider with a private certificate authority or a self-signed certificate, put its PEM certificate in `PG_CA_CERT`, or `sslmode=require` will refuse to connect. `sslmode=prefer` and `allow` don't force TLS.
 - Set `CLIENT_IP_HEADER=true-client-ip` on Render (already in `render.yaml`) so the room and sign-in limits count each player separately. Render's edge rewrites that header with the real address, and the server reads it only from requests that come through a private proxy address. Without it, every player behind Render's proxy shares one limit.
-- Failed sign-ins are limited to 8 per username and 30 per address in 15 minutes, and new accounts to 5 per address per hour.
+- Failed sign-ins are limited to 8 per username from each address and 30 per address in 15 minutes, and new accounts to 5 per address per hour.
 - Players only see messages written for them. Unexpected errors return a generic message with a short reference, and the full error is written to the server log under that reference.
-- A finished Ranked result is saved in the background, so a slow or failing database can't freeze the end-of-match screen. A failed save is retried at most every 15 seconds while the player is on that screen.
+- A finished Ranked result is saved in the background, so a slow or failing database can't freeze the end-of-match screen. A failed save goes into a retry queue that tries every 15 seconds for up to an hour, even after a rematch or after the player leaves, and a match is never counted twice.
 
 Session tokens are kept by the browser and sent only in POST bodies, never invitation links. Mutations reject stale match/turn identifiers, cross-origin browser requests, oversized bodies and unauthorized players. The included room-creation rate cap is a basic safeguard; a public competitive launch should add distributed rate limiting, stronger abuse monitoring, automated backups and a proper matchmaking service.
