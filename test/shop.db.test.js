@@ -143,3 +143,11 @@ test('claiming a weekly reward while a match is being saved does not deadlock',{
   assert.deepEqual(results.map(r=>r.status),['fulfilled','fulfilled'],results.map(r=>r.reason?.message).join(' '));
  }
 });
+
+test('a player reaching training level 4 during a match earns Head Coach in that match',{skip},async()=>{
+ const reg=await store.register(name(),'correct-horse-1'),account=await store.session(reg.token),id=reg.profile.owned[0];
+ await store.pool.query('INSERT INTO fw_card_mastery(account_id,card_id,xp) VALUES($1,$2,290)',[account.id,id]);
+ const base={scoreFor:1,scoreAgainst:1,goals:1,midfielderGoals:0,defensiveStops:0,mvpCardId:null};
+ const r=await store.recordRankedResult(account,'hc1',{...base,won:false,ratingDelta:-1,cardMastery:[{cardId:id,xp:20,appearances:1,goals:1,defensiveStops:0}]});
+ assert.ok(r.reward.achievements.some(a=>a.id==='trainer'));
+});

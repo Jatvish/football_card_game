@@ -203,6 +203,10 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
       const coins=matchCoins(result)+COINS.mission*newlyCompleted.length+COINS.levelUp*Math.max(0,levelsGained)+promotion;
       const ratingDelta=score,wins=row.wins+(won?1:0),losses=row.losses+(won?0:1),streak=won?row.streak+1:0,bestStreak=Math.max(row.best_streak,streak);
       const unlocked=await grantLevelCards(client,account.id,oldXp,newXp);
+      // Card mastery first, so a player who reaches training level 4 in this match counts for Head Coach.
+      for(const item of result.cardMastery||[]){
+        await client.query(`INSERT INTO fw_card_mastery(account_id,card_id,xp,appearances,goals,defensive_stops) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(account_id,card_id) DO UPDATE SET xp=fw_card_mastery.xp+EXCLUDED.xp,appearances=fw_card_mastery.appearances+EXCLUDED.appearances,goals=fw_card_mastery.goals+EXCLUDED.goals,defensive_stops=fw_card_mastery.defensive_stops+EXCLUDED.defensive_stops,updated_at=now()`,[account.id,item.cardId,item.xp,item.appearances,item.goals,item.defensiveStops]);
+      }
       const achievements=new Set(row.achievements||[]),newAchievements=[];
       const addAchievement=id=>{if(!achievements.has(id)){achievements.add(id);newAchievements.push({id,...achievementCatalog[id]})}};
       if(wins>=1)addAchievement('first_win');if(streak>=3)addAchievement('streak_3');if(wins>=10)addAchievement('wins_10');if(wins>=50)addAchievement('wins_50');
@@ -217,9 +221,6 @@ export async function createDatabase(cards,connectionString=process.env.DATABASE
       await client.query(`INSERT INTO fw_ranked_matches(account_id,match_id,won,score_for,score_against,goals,midfielder_goals,defensive_stops,mvp_card_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[account.id,matchId,won,result.scoreFor,result.scoreAgainst,result.goals,result.midfielderGoals,result.defensiveStops,result.mvpCardId||null]);
       // Weekly events count finished matches only (a forfeit counts nothing).
       if(!result.forfeit)await client.query(`INSERT INTO fw_weekly_progress(account_id,week,matches,wins,goals,clean_sheets) VALUES($1,$2,1,$3,$4,$5) ON CONFLICT(account_id,week) DO UPDATE SET matches=fw_weekly_progress.matches+1,wins=fw_weekly_progress.wins+EXCLUDED.wins,goals=fw_weekly_progress.goals+EXCLUDED.goals,clean_sheets=fw_weekly_progress.clean_sheets+EXCLUDED.clean_sheets`,[account.id,weekStart(today()),won?1:0,result.goals||0,result.scoreAgainst===0?1:0]);
-      for(const item of result.cardMastery||[]){
-        await client.query(`INSERT INTO fw_card_mastery(account_id,card_id,xp,appearances,goals,defensive_stops) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(account_id,card_id) DO UPDATE SET xp=fw_card_mastery.xp+EXCLUDED.xp,appearances=fw_card_mastery.appearances+EXCLUDED.appearances,goals=fw_card_mastery.goals+EXCLUDED.goals,defensive_stops=fw_card_mastery.defensive_stops+EXCLUDED.defensive_stops,updated_at=now()`,[account.id,item.cardId,item.xp,item.appearances,item.goals,item.defensiveStops]);
-      }
       return {profile:await profileWith(client,account.id,account.username),reward:{match:matchId,won,xp,coins:coins+achievementCoins,achievementCoins,promotion:promotion?{coins:promotion,division:division.name}:null,division:division.name,rating:ratingDelta,streak,unlocked,missions:newlyCompleted.map(m=>({id:m[0],name:m[3],xp:m[2]})),achievements:newAchievements,mvpCardId:result.mvpCardId||null}};
     });
   }
