@@ -1,0 +1,71 @@
+// Card shuffle and deal animation shown at the start of each match.
+// Purely visual: the server has already dealt the squads.
+const SEEN_KEY = 'final-whistle-dealt';
+const CARDS = 16;
+
+function seen() {
+  try { return JSON.parse(sessionStorage.getItem(SEEN_KEY) || '[]'); } catch { return []; }
+}
+export function alreadyDealt(match) { return seen().includes(match); }
+function markDealt(match) {
+  try { sessionStorage.setItem(SEEN_KEY, JSON.stringify([...seen().slice(-20), match])); } catch {}
+}
+export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+const text = (tag, className, value) => {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = value;
+  return el;
+};
+
+// Resolves once the animation finishes or the player skips it.
+export function playDeal({match, you, rival, penalties = false}) {
+  markDealt(match);
+  if (reducedMotion()) return Promise.resolve();
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.className = 'deal-overlay';
+    overlay.setAttribute('role', 'status');
+    const table = document.createElement('div');
+    table.className = 'deal-table';
+    const rivalSeat = text('div', 'deal-seat rival', rival || 'Your rival');
+    const youSeat = text('div', 'deal-seat you', (you || 'You') + ' · YOU');
+    const deck = document.createElement('div');
+    deck.className = 'deal-deck';
+    for (let i = 0; i < CARDS; i++) {
+      const card = document.createElement('div');
+      card.className = 'deal-card ' + (i % 2 ? 'odd' : 'even');
+      card.style.setProperty('--i', i);
+      card.style.setProperty('--spread', ((Math.floor(i / 2) % 6) - 2.5).toFixed(1));
+      card.append(text('b', '', 'FW'));
+      deck.append(card);
+    }
+    const caption = text('p', 'deal-caption', 'Shuffling the squads…');
+    const skip = text('button', 'quiet deal-skip', 'Skip →');
+    skip.type = 'button';
+    table.append(rivalSeat, deck, youSeat, caption, skip);
+    overlay.append(table);
+    document.body.append(overlay);
+
+    const timers = [];
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      timers.forEach(clearTimeout);
+      overlay.classList.add('leaving');
+      setTimeout(() => { overlay.remove(); resolve(); }, 260);
+    };
+    skip.addEventListener('click', finish);
+    overlay.addEventListener('click', event => { if (event.target === overlay) finish(); });
+    requestAnimationFrame(() => overlay.classList.add('shuffling'));
+    timers.push(setTimeout(() => {
+      overlay.classList.remove('shuffling');
+      overlay.classList.add('dealing');
+      caption.textContent = penalties ? 'Dealing penalty takers and keepers…' : 'Dealing 12 cards to each manager…';
+    }, 1350));
+    timers.push(setTimeout(() => { caption.textContent = 'Kick-off!'; }, 2550));
+    timers.push(setTimeout(finish, 3000));
+  });
+}

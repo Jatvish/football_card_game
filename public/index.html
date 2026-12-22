@@ -24,6 +24,7 @@
 </header>
 <main>
 <section id="home">
+<div class="invite-banner" id="inviteBanner" hidden><div><p class="eyebrow">YOU'VE BEEN INVITED</p><h2>Join room <span id="inviteCode"></span></h2><p>Pick a manager name and you're straight into the match.</p></div><div class="join-row"><input id="inviteName" maxlength="24" placeholder="Your nickname" aria-label="Your manager name"><button class="primary" id="inviteJoin">Join match →</button></div></div>
 <div class="hero">
 <div class="hero-copy">
 <p class="eyebrow">THE BEAUTIFUL GAME. A DIFFERENT PLAYBOOK.</p>
@@ -37,7 +38,7 @@
 <span>
 <b>4</b> game modes</span>
 <span>
-<b>50</b> players to collect</span>
+<b>1v1</b> vs friends or Coach AI</span>
 </div>
 </div>
 <div class="hero-art" aria-label="A tactical football pitch">
@@ -100,7 +101,7 @@
  </div>
  <div class="ranked-copy"><p class="eyebrow">RANKED CLUB · BUILD WITH WHAT YOU OWN</p><h2>Ranked season.</h2><p>Build a squad using only players you have unlocked. Take that collection into a 12-possession match against Coach AI. Earn XP, raise your rating, master individual cards and unlock new players. Sign in to keep your club, rewards and ranked record saved across devices.</p><div class="ranked-stats"><div><small>RATING</small><strong id="rankRating">1000</strong></div><div><small>LEVEL · XP PROGRESS</small><strong id="rankLevel">1</strong></div><div><small>RECORD</small><strong id="rankRecord">0–0</strong></div><div><small>COLLECTION</small><strong id="rankCollection">12 / 50</strong></div><div><small>BEST STREAK</small><strong id="rankBestStreak">0</strong></div></div></div>
  <div class="ranked-actions"><p class="eyebrow">YOUR CLUB</p><div id="rankSquadSummary" class="rank-squad-summary">12-player squad · 3 F / 3 M / 4 D / 2 GK</div><div id="rankedStakes" class="rank-squad-summary">Coach AI: Pro · win +16 / loss −12 rating</div><button class="secondary" id="editRankedSquad">Manage ranked squad</button><button class="primary" id="rankedPlay">Play ranked match →</button></div>
- <div class="ranked-extras">
+ <div class="ranked-extras" id="rankedExtras" hidden>
   <section class="club-widget daily-reward-widget">
    <div><p class="eyebrow">DAILY REWARD</p><h3>Spin the wheel.</h3><p>Claim one free reward each day: Manager XP or player packs.</p></div>
    <div class="spin-area"><div class="spin-wheel" id="dailyWheel" aria-label="Daily reward wheel"><span>FW</span></div><button class="primary" id="spinDaily">Spin daily reward</button><p id="spinResult" class="section-note" aria-live="polite">One spin available each day.</p></div>
