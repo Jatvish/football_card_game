@@ -34,6 +34,10 @@ Choose **Quick Match** (6 possessions, 2 uses per card and no forced rotation), 
 - **Divisions:** Ranked rating places you in Division 10 up to the Elite Division. Reaching a division for the first time pays a one-off coin reward (300 to 3,000 coins), shown on the match rewards screen. Migration `003_progression.sql` stores the best division reached.
 - **Pick my best 12:** the Ranked squad dialog can fill your squad with your highest-rated players in one tap.
 
+## Roblox version
+
+The Old game is also ported to Roblox, in [`roblox/`](roblox/README.md). Download `roblox/FinalWhistle.rbxlx`, open it in Roblox Studio and press Play. The README there explains how to publish it.
+
 ## Updated version (beta)
 
 A switch at the top of the page moves between **Old**, the game as it was, and **Updated** at `/v2/`. Updated is **Push the ball**, a faster, simpler match:

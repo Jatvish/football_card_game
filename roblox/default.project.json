@@ -1,0 +1,17 @@
+{
+  "name": "FinalWhistle",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "FinalWhistle": {"$path": "src/shared"}
+    },
+    "ServerScriptService": {
+      "MatchServer": {"$path": "src/server/MatchServer.server.lua"}
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "MatchClient": {"$path": "src/client/MatchClient.client.lua"}
+      }
+    }
+  }
+}

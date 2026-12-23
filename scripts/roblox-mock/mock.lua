@@ -1,0 +1,69 @@
+-- Minimal Roblox mock: enough of Instance, UDim2, Enum and services to run the scripts headlessly.
+local Signal = {}
+Signal.__index = Signal
+function Signal.new() return setmetatable({handlers = {}}, Signal) end
+function Signal:Connect(fn) table.insert(self.handlers, fn) return {Disconnect = function() end} end
+function Signal:Fire(...) for _, h in ipairs(self.handlers) do h(...) end end
+
+local Inst = {}
+local all = {}
+local function newInstance(class)
+  local o = {ClassName = class, _props = {Name = class, Value = (class == "IntValue") and 0 or nil}, _children = {}, _signals = {}}
+  return setmetatable(o, Inst)
+end
+local methods = {}
+function methods:GetChildren() local out = {} for _, c in ipairs(self._children) do table.insert(out, c) end return out end
+function methods:FindFirstChild(name) for _, c in ipairs(self._children) do if c._props.Name == name then return c end end return nil end
+function methods:WaitForChild(name) local c = self:FindFirstChild(name) if not c then error("WaitForChild would hang: " .. name) end return c end
+function methods:IsA(class) return self.ClassName == class end
+function methods:Destroy() local p = rawget(self, "_parent") if p then for i, c in ipairs(p._children) do if c == self then table.remove(p._children, i) break end end end self._parent = nil self._destroyed = true end
+function methods:ClearAllChildren() for _, c in ipairs(self:GetChildren()) do c:Destroy() end end
+function methods:InvokeServer(...) return self._props.OnServerInvoke(MOCK_PLAYER, ...) end
+function methods:GetPlayers() return {MOCK_PLAYER} end
+function methods:Play() end
+local SIGNALS = {Activated = true, MouseButton1Click = true, PlayerAdded = true, PlayerRemoving = true, Changed = true}
+Inst.__index = function(o, k)
+  if methods[k] then return methods[k] end
+  if SIGNALS[k] then o._signals[k] = o._signals[k] or Signal.new() return o._signals[k] end
+  if k == "Parent" then return rawget(o, "_parent") end
+  local v = o._props[k]
+  if v == nil then
+    local c = methods.FindFirstChild(o, k)
+    if c then return c end
+  end
+  return v
+end
+Inst.__newindex = function(o, k, v)
+  if k == "Parent" then
+    local old = rawget(o, "_parent")
+    if old then for i, c in ipairs(old._children) do if c == o then table.remove(old._children, i) break end end end
+    rawset(o, "_parent", v)
+    if v then table.insert(v._children, o) end
+    return
+  end
+  if SIGNALS[k] then error("cannot assign signal " .. k) end
+  o._props[k] = v
+end
+Instance = {new = function(class, parent) local o = newInstance(class) if parent then o.Parent = parent end return o end}
+
+local function struct(name) return function(...) return {kind = name, args = {...}} end end
+UDim = {new = struct("UDim")}
+UDim2 = {new = struct("UDim2"), fromOffset = struct("UDim2"), fromScale = struct("UDim2")}
+Vector2 = {new = struct("Vector2")}
+Color3 = {fromRGB = struct("Color3"), new = struct("Color3")}
+TweenInfo = {new = struct("TweenInfo")}
+Enum = setmetatable({}, {__index = function(_, a) return setmetatable({}, {__index = function(_, b) return a .. "." .. b end}) end})
+Random = {new = function() return {NextInteger = function(_, a, b) return math.random(a, b) end} end}
+warn = function(...) print('WARN', ...) end
+task = {delay = function(t, fn) end, wait = function() end, spawn = function(fn) fn() end}
+math.huge = math.huge
+
+local services = {}
+local function service(name) services[name] = services[name] or newInstance(name) return services[name] end
+service("TweenService")._props.Create = function() return {Play = function() end} end
+game = {GetService = function(_, name) return service(name) end}
+MOCK_PLAYER = newInstance("Player")
+MOCK_PLAYER.Name = "jat"; MOCK_PLAYER.DisplayName = "Jat"
+local pg = newInstance("PlayerGui"); pg.Name = "PlayerGui"; pg.Parent = MOCK_PLAYER
+service("Players").LocalPlayer = MOCK_PLAYER
+MOCK = {service = service, newInstance = newInstance}
