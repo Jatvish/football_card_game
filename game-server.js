@@ -1,5 +1,6 @@
 import http from 'node:http';
-import {randomBytes,randomInt} from 'node:crypto';
+import {randomBytes,randomInt,createHash} from 'node:crypto';
+import {gzipSync,brotliCompressSync,constants as zlibConstants} from 'node:zlib';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dirname,join} from 'node:path';
@@ -10,6 +11,24 @@ const root=dirname(fileURLToPath(import.meta.url));
 export const db=JSON.parse(await readFile(join(root,'data/players.json'),'utf8'));
 export const database=await createDatabase(db.cards);
 const byId=new Map(db.cards.map(c=>[c.id,c]));
+// Compression and caching. Text files are compressed once and kept in memory with an ETag,
+// so repeat visits get a 304 and phones download roughly a quarter of the bytes.
+const COMPRESSIBLE=/\.(js|css|html|json)$/;
+export function encodingFor(header=''){const h=String(header).toLowerCase();return /\bbr\b/.test(h)?'br':/\bgzip\b/.test(h)?'gzip':null}
+export function packAsset(bytes,compress){
+ const etag='"'+createHash('sha1').update(bytes).digest('base64url').slice(0,20)+'"';
+ if(!compress)return {raw:bytes,etag};
+ return {raw:bytes,etag,gzip:gzipSync(bytes,{level:9}),br:brotliCompressSync(bytes,{params:{[zlibConstants.BROTLI_PARAM_QUALITY]:11}})};
+}
+// Send a cached asset: 304 when the browser already has it, otherwise the smallest encoding it accepts.
+export function sendAsset(req,res,asset,headers){
+ // Each encoding is a different set of bytes, so each gets its own ETag.
+ const enc=asset.gzip?encodingFor(req.headers['accept-encoding']):null,body=enc?asset[enc]:asset.raw,etag=enc?asset.etag.slice(0,-1)+'-'+enc+'"':asset.etag;
+ res.setHeader('ETag',etag);res.setHeader('Vary','Accept-Encoding');
+ if(String(req.headers['if-none-match']||'').split(/\s*,\s*/).includes(etag)){res.writeHead(304,headers);return res.end()}
+ res.writeHead(200,{...headers,...(enc?{'Content-Encoding':enc}:{}),'Content-Length':body.length});
+ res.end(req.method==='HEAD'?undefined:body);
+}
 // A player's own copy of a card (trained Ranked cards carry boosted stats).
 const cardOf=(p,id)=>p.cards.find(c=>c.id===id)||byId.get(id);
 // Ranked cards trained by the manager get +boost on every attribute, capped at 99.
@@ -305,7 +324,15 @@ export function createApp(options={}){
    if(r.mode==='ranked'&&r.rankAccount&&forfeit(r,r.rankAccount.player))persistInBackground(r,store);
    rooms.delete(c);
   }limits.sweep()},60000);cleanup.unref();
- const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
+ // JSON replies over 1 KB are gzipped when the browser accepts it (the match state is polled every 1.8 s).
+ const json=(res,status,data)=>{
+  const text=JSON.stringify(data),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Accept-Encoding'};
+  if(text.length>1024&&encodingFor(res.req?.headers['accept-encoding'])){const z=gzipSync(text,{level:5});res.writeHead(status,{...headers,'Content-Encoding':'gzip','Content-Length':z.length});return res.end(z)}
+  res.writeHead(status,headers);res.end(text);
+ };
+ const assets=new Map();
+ const asset=async(file)=>{if(!assets.has(file)){const p=readFile(join(root,'public',file)).then(b=>packAsset(b,COMPRESSIBLE.test(file)));assets.set(file,p);p.catch(()=>assets.delete(file))}return assets.get(file)};
+ const cardsAsset=packAsset(Buffer.from(JSON.stringify(db)),true);
  const body=async req=>{let bytes=0,chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>12000)throw new GameError('Request too large.',413);chunks.push(chunk)}const value=JSON.parse(Buffer.concat(chunks).toString()||'{}');if(!value||typeof value!=='object'||Array.isArray(value))throw new GameError('Invalid request.');return value};
  const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
@@ -313,7 +340,7 @@ export function createApp(options={}){
   try{
    const path=new URL(req.url,'http://localhost').pathname;
    if(path==='/health')return json(res,200,{ok:true,version:'2.4',cards:db.cards.length,rooms:rooms.size,database:!!store});
-   if(path==='/api/cards'&&req.method==='GET')return json(res,200,db);
+   if(path==='/api/cards'&&req.method==='GET')return sendAsset(req,res,cardsAsset,{'Content-Type':'application/json','Cache-Control':'no-cache'});
    if(path.startsWith('/api/')){
     if(req.method!=='POST')return json(res,405,{error:'Use POST.'});
     if(req.headers.origin){let host=null;try{host=new URL(req.headers.origin).host}catch{}if(host!==req.headers.host)return json(res,403,{error:'Cross-origin request rejected.'})}
@@ -406,7 +433,7 @@ export function createApp(options={}){
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Method not allowed.'});
    const file=path==='/'?'index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','deal.js','economy.js','walkout.js','sound.js','stats.js','prefs.js','styles.css'].includes(file))return json(res,404,{error:'Not found.'});
-   const bytes=await readFile(join(root,'public',file));res.writeHead(200,{'Content-Type':file.endsWith('.webp')?'image/webp':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':photo?'public, max-age=86400':'no-cache'});res.end(req.method==='HEAD'?undefined:bytes);
+   return sendAsset(req,res,await asset(file),{'Content-Type':file.endsWith('.webp')?'image/webp':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':photo?'public, max-age=604800':'no-cache'});
   }catch(e){
    // Only messages written for players are sent back. Anything unexpected is
    // logged here with a short reference the player can quote.
