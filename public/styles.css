@@ -829,3 +829,15 @@ footer{font-size:8px;line-height:1.6;flex-direction:column;gap:8px}
 .version-toggle{display:inline-flex;border:1px solid var(--line,#33402f);border-radius:999px;overflow:hidden;font-size:11px;font-weight:800;letter-spacing:.5px}
 .version-toggle b,.version-toggle a{padding:6px 11px;color:inherit;text-decoration:none}
 .version-toggle b{background:var(--lime,#c6f45d);color:#111}
+/* Replay fixes: the ability label sits above the card so every card keeps the same size,
+   it is flipped back when the pitch is mirrored (attacks toward the left goal), names stay on
+   one line, and a blocking defender only leans a little instead of tipping over. */
+.replay-player{min-height:62px}
+.replay-player span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.replay-player .replay-ability-bonus{position:absolute;left:50%;top:-16px;margin:0;transform:translateX(-50%);white-space:nowrap;max-width:none;overflow-wrap:normal}
+.goal-left .replay-player .replay-ability-bonus{transform:translateX(-50%) scaleX(-1)}
+@keyframes block-stop{0%,70%{margin-top:0;rotate:0deg}84%,100%{margin-top:6px;rotate:-6deg}}
+.replay-blocker{animation-name:block-stop}.replay-blocker.ability-glow{animation-name:block-stop,ability-pulse}
+@media(max-width:480px){.replay-player{min-height:48px}.replay-player .replay-ability-bonus{top:-14px;font-size:7px;padding:2px 4px}}
+.result-title,.result-title+p,.result-title+.penalty-score,.replay-caption{transition:opacity .35s}
+.result-waiting .result-title,.result-waiting .result-title+p,.result-waiting .result-title+.penalty-score,.result-waiting .replay-caption{opacity:0}

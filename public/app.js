@@ -200,9 +200,23 @@ function noteMoments(next){
  if(lastScores&&lastScores.key===key){const changed=scores.findIndex((v,i)=>v!==lastScores.scores[i]);scorePop=changed>=0?changed:null}else scorePop=null;
  lastScores={key,scores:[...scores]};
  const moment=next.phase==='result'&&next.last?{key:key+':p'+next.last.number,h:next.last,penalty:false}:next.phase==='penalty-result'&&next.shootout?.history.length?{key:key+':k'+next.shootout.history.length,h:next.shootout.history.at(-1),penalty:true}:null;
- if(moment&&celebrateFor!==moment.key&&!dealing){celebrateFor=moment.key;queueMicrotask(()=>celebrate(moment,next))}
+ if(moment&&celebrateFor!==moment.key&&!dealing){celebrateFor=moment.key;landing={until:reducedMotion()?0:Date.now()+REPLAY_LANDS_MS,side:scorePop};queueMicrotask(()=>celebrate(moment,next))}
 }
-function celebrate({h,penalty},view){
+// The replay's ball lands at 84% of its 4.4 s run. Until then the result, the score change and the
+// GOAL / BLOCKED announcement stay hidden, so the replay is not spoiled.
+const REPLAY_LANDS_MS=3700;
+let landing={until:0,side:null},landingTimer=null;
+function holdResultUntilReplayLands(){
+ const host=$('match'),wait=landing.until-Date.now();
+ clearTimeout(landingTimer);
+ if(!host||wait<=0||!host.querySelector('.match-replay')){host?.classList.remove('result-waiting');return}
+ host.classList.add('result-waiting');
+ const score=landing.side==null?null:host.querySelectorAll('.score-num')[landing.side];
+ if(score&&/^\d+$/.test(score.textContent.trim())){score.dataset.real=score.textContent;score.textContent=String(Number(score.textContent)-1);score.classList.remove('pop')}
+ landingTimer=setTimeout(()=>{host.classList.remove('result-waiting');for(const el of host.querySelectorAll('.score-num[data-real]')){el.textContent=el.dataset.real;delete el.dataset.real;el.classList.add('pop')}},wait);
+}
+function celebrate(moment,view){setTimeout(()=>celebrateNow(moment,view),Math.max(0,landing.until-Date.now()))}
+function celebrateNow({h,penalty},view){
  {const s=penalty?h.player:h.attacker;play(h.goal?(s===view.you?'goal':'concede'):'save')}
  if(reducedMotion())return;
  const host=$('match');if(!host)return;
@@ -423,6 +437,7 @@ function render(){
  const nextReplay=$('match').querySelector('.match-replay');
  if(previousReplay&&nextReplay&&previousReplay.dataset.replayKey===nextReplay.dataset.replayKey){nextReplay.replaceWith(previousReplay);for(const {el,name,time} of animationTimes){const a=el.getAnimations().find(a=>a.animationName===name);if(a&&time!==null)a.currentTime=time}}
  dealInNow=false;if(state.phase==='marking'&&!dealing)revealPending=false;
+ holdResultUntilReplayLands();
 }
 function openDialog(title,html){$('dialogTitle').textContent=title;$('dialogBody').innerHTML=html;if(!$('detail').open)$('detail').showModal()}
 // Training panel in the player file: level, the Ranked boost it gives and the next step's cost.
