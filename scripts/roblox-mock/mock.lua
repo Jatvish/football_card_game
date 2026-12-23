@@ -2,8 +2,14 @@
 local Signal = {}
 Signal.__index = Signal
 function Signal.new() return setmetatable({handlers = {}}, Signal) end
-function Signal:Connect(fn) table.insert(self.handlers, fn) return {Disconnect = function() end} end
-function Signal:Fire(...) for _, h in ipairs(self.handlers) do h(...) end end
+function Signal:Connect(fn) table.insert(self.handlers, {fn = fn, player = CURRENT_PLAYER}) return {Disconnect = function() end} end
+function Signal:Fire(...) for _, h in ipairs(self.handlers) do h.fn(...) end end
+-- RemoteEvent:FireClient runs only the handlers that player's client connected.
+function Signal:FireFor(player, ...)
+  local before = CURRENT_PLAYER
+  for _, h in ipairs(self.handlers) do if h.player == player then CURRENT_PLAYER = player; h.fn(...) end end
+  CURRENT_PLAYER = before
+end
 
 local Inst = {}
 local all = {}
@@ -18,14 +24,16 @@ function methods:WaitForChild(name) local c = self:FindFirstChild(name) if not c
 function methods:IsA(class) return self.ClassName == class end
 function methods:Destroy() local p = rawget(self, "_parent") if p then for i, c in ipairs(p._children) do if c == self then table.remove(p._children, i) break end end end self._parent = nil self._destroyed = true end
 function methods:ClearAllChildren() for _, c in ipairs(self:GetChildren()) do c:Destroy() end end
-function methods:InvokeServer(...) return self._props.OnServerInvoke(MOCK_PLAYER, ...) end
-function methods:GetPlayers() return {MOCK_PLAYER} end
+function methods:InvokeServer(...) return self._props.OnServerInvoke(CURRENT_PLAYER, ...) end
+function methods:FireClient(player, ...) self.OnClientEvent:FireFor(player, ...) end
+function methods:GetPlayers() return MOCK_PLAYERS end
 function methods:Play() end
-local SIGNALS = {Activated = true, MouseButton1Click = true, PlayerAdded = true, PlayerRemoving = true, Changed = true}
+local SIGNALS = {Activated = true, MouseButton1Click = true, PlayerAdded = true, PlayerRemoving = true, Changed = true, OnClientEvent = true}
 Inst.__index = function(o, k)
   if methods[k] then return methods[k] end
   if SIGNALS[k] then o._signals[k] = o._signals[k] or Signal.new() return o._signals[k] end
   if k == "Parent" then return rawget(o, "_parent") end
+  if k == "LocalPlayer" and o.ClassName == "Players" then return CURRENT_PLAYER end
   local v = o._props[k]
   if v == nil then
     local c = methods.FindFirstChild(o, k)
@@ -55,15 +63,22 @@ TweenInfo = {new = struct("TweenInfo")}
 Enum = setmetatable({}, {__index = function(_, a) return setmetatable({}, {__index = function(_, b) return a .. "." .. b end}) end})
 Random = {new = function() return {NextInteger = function(_, a, b) return math.random(a, b) end} end}
 warn = function(...) print('WARN', ...) end
-task = {delay = function(t, fn) end, wait = function() end, spawn = function(fn) fn() end}
+task = {delay = function(t, fn) end, wait = function() end, spawn = function(fn, ...) fn(...) end}
 math.huge = math.huge
 
 local services = {}
 local function service(name) services[name] = services[name] or newInstance(name) return services[name] end
 service("TweenService")._props.Create = function() return {Play = function() end} end
 game = {GetService = function(_, name) return service(name) end}
-MOCK_PLAYER = newInstance("Player")
-MOCK_PLAYER.Name = "jat"; MOCK_PLAYER.DisplayName = "Jat"
-local pg = newInstance("PlayerGui"); pg.Name = "PlayerGui"; pg.Parent = MOCK_PLAYER
-service("Players").LocalPlayer = MOCK_PLAYER
+MOCK_PLAYERS = {}
+local players = service("Players")
+for i, name in ipairs({"Jat", "Friend"}) do
+  local p = newInstance("Player")
+  p.Name = name; p.DisplayName = name; p.UserId = i
+  local pg = newInstance("PlayerGui"); pg.Name = "PlayerGui"; pg.Parent = p
+  p.Parent = players
+  MOCK_PLAYERS[i] = p
+end
+MOCK_PLAYER = MOCK_PLAYERS[1]
+CURRENT_PLAYER = MOCK_PLAYER
 MOCK = {service = service, newInstance = newInstance}
