@@ -48,7 +48,18 @@ def fetch(card):
         original = ''
     else:
         title = TITLES.get(card['id'], card['name'])
-        summary = get('https://en.wikipedia.org/api/rest_v1/page/summary/' + urllib.parse.quote(title.replace(' ', '_')), True)
+        summary = None
+        for candidate in [title, title + ' (footballer)']:
+            try:
+                found = get('https://en.wikipedia.org/api/rest_v1/page/summary/' + urllib.parse.quote(candidate.replace(' ', '_')), True)
+            except Exception:
+                continue
+            # Only take a page that is about a footballer, so a shared name can't pick the wrong person.
+            if re.search('football|soccer', found.get('description', '') + ' ' + found.get('extract', '')[:300], re.I):
+                summary = found
+                break
+        if not summary:
+            raise ValueError(f'{card["name"]}: no footballer page found')
         original = summary.get('originalimage', {}).get('source')
         if not original or '/commons/' not in original:
             raise ValueError(f'{card["name"]}: no Commons portrait found')
