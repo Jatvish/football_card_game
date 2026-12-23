@@ -3,13 +3,14 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {db,draft,newRoom,player,select,mark,advance,penalty,nextPenalty,startShootout,snapshot,runBot,createApp,database,persistRankedResult,forfeit,rankedRatingDelta,clientIp,createLimiter,AUTH_LIMITS,boosted,encodingFor} from '../game-server.js';
 import {dbInternals} from '../database.js';
-import {attack,defense,evaluate,roleScore,lineups,requiredCards,validateLineup,penaltyChance,BALANCE,abilityOutlook} from '../public/engine.js';
+import {attack,defense,evaluate,roleScore,lineups,requiredCards,validateLineup,penaltyChance,BALANCE,abilityOutlook,ABILITIES} from '../public/engine.js';
+import {CARD_TOTAL} from '../public/economy.js';
 const card=id=>structuredClone(db.cards.find(c=>c.id===id));
 test('PostgreSQL DATE values are sent back as ISO calendar dates',()=>{
  assert.equal(dbInternals.dateKey(new Date('2026-11-01T00:00:00.000Z')),'2026-11-01');
  assert.equal(dbInternals.dateKey('2026-11-01'),'2026-11-01');
 });
-test('chemistry matrix checks every one of the 1,225 card pairs against career-window data',()=>{
+test('chemistry matrix checks every one of the 11,175 card pairs against career-window data',()=>{
  const parse=s=>{const [y,m]=s.split('-').map(Number);return y*12+m};
  const expected=new Set();
  for(let i=0;i<db.cards.length;i++)for(let j=i+1;j<db.cards.length;j++){
@@ -26,14 +27,17 @@ test('chemistry matrix checks every one of the 1,225 card pairs against career-w
    assert.equal(db.chemistry[key].value,Math.max(...overlap.map(x=>x.months))>=18?2:1);
   }else assert.equal(db.chemistry[key],undefined,`Unsupported chemistry for ${a.name} / ${b.name}`);
  }
- assert.equal(db.cards.length*(db.cards.length-1)/2,1225);
+ assert.equal(db.cards.length*(db.cards.length-1)/2,11175);
  assert.deepEqual(Object.keys(db.chemistry).sort(),[...expected].sort());
 });
 const sum=cs=>cs.reduce((s,c)=>s+c.ovr,0);
 function two(){const r=newRoom('A',true);r.players[1].bot=false;return r}
 
-test('all 50 cards have distinct identities, bounded complete stats and abilities',()=>{
- assert.equal(db.cards.length,50);assert.equal(new Set(db.cards.map(c=>c.name)).size,50);
+test('all 150 cards have distinct identities, bounded complete stats and abilities',()=>{
+ assert.equal(db.cards.length,150);assert.equal(new Set(db.cards.map(c=>c.name)).size,150);assert.equal(new Set(db.cards.map(c=>c.id)).size,150);
+ for(const c of db.cards){assert.equal(Object.keys(c.stats).length,19);assert.ok(ABILITIES[c.ability],c.name);if(!c.photo)assert.match(c.id,/^[C-F][0-9]{2}$/)}
+ assert.equal(CARD_TOTAL,db.cards.length,'Full Album counts every card');
+ assert.equal(db.chemistry['A01:C02'].value,2,'Eto\'o and Messi at Barcelona');assert.equal(db.chemistry['C17:P01'].value,2,'Henry and Bergkamp at Arsenal');assert.equal(db.chemistry['A01:E01'],undefined,'Messi and Beckenbauer never overlapped');assert.equal(db.chemistry['C01:C30'].value,2,'Ronaldo and Romário shared Brazil');
  for(const c of db.cards){assert.ok(c.ability);assert.ok(c.peak);assert.ok(c.nation);for(const n of Object.values(c.stats))assert.ok(Number.isFinite(n)&&n>=0&&n<=100)}
  assert.equal(db.chemistry['B01:P02'],undefined,'Ronaldo and Mbappe do not get a same-club/different-era link');
  assert.equal(db.chemistry['A01:A02'].value,2);
@@ -273,8 +277,9 @@ test('penalty-only practice starts directly in a shootout and AI handles only it
  nextPenalty(r,0);runBot(r);assert.equal(r.phase,'penalty');assert.equal(snapshot(r,0).shootout.shooter,1-shooter);
 });
 
-test('every player has a local WebP portrait and source/license credits',async()=>{
- for(const c of db.cards){
+test('every player with a photo has a local WebP portrait and source/license credits',async()=>{
+ assert.equal(db.cards.filter(c=>c.photo).length,50,'the original 50 keep their photos; the rest show initials');
+ for(const c of db.cards.filter(c=>c.photo)){
   assert.match(c.photo.src,/^\/players\/[A-Z][0-9]{2}\.webp$/);assert.match(c.photo.source,/^https:\/\/commons.wikimedia.org\//);assert.ok(c.photo.author);assert.ok(c.photo.license);
   const bytes=await readFile(new URL('../public'+c.photo.src,import.meta.url));assert.equal(bytes.toString('ascii',0,4),'RIFF');assert.equal(bytes.toString('ascii',8,12),'WEBP');
  }
