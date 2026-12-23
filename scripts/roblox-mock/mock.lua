@@ -27,8 +27,8 @@ function methods:ClearAllChildren() for _, c in ipairs(self:GetChildren()) do c:
 function methods:InvokeServer(...) return self._props.OnServerInvoke(CURRENT_PLAYER, ...) end
 function methods:FireClient(player, ...) self.OnClientEvent:FireFor(player, ...) end
 function methods:GetPlayers() return MOCK_PLAYERS end
-function methods:Play() end
-local SIGNALS = {Activated = true, MouseButton1Click = true, PlayerAdded = true, PlayerRemoving = true, Changed = true, OnClientEvent = true}
+function methods:Play() local c = self._signals.Completed if c then c:Fire() end end
+local SIGNALS = {Activated = true, MouseButton1Click = true, PlayerAdded = true, PlayerRemoving = true, Changed = true, OnClientEvent = true, Completed = true}
 Inst.__index = function(o, k)
   if methods[k] then return methods[k] end
   if SIGNALS[k] then o._signals[k] = o._signals[k] or Signal.new() return o._signals[k] end
@@ -58,7 +58,9 @@ local function struct(name) return function(...) return {kind = name, args = {..
 UDim = {new = struct("UDim")}
 UDim2 = {new = struct("UDim2"), fromOffset = struct("UDim2"), fromScale = struct("UDim2")}
 Vector2 = {new = struct("Vector2")}
-Color3 = {fromRGB = struct("Color3"), new = struct("Color3")}
+local function color(...) return {kind = "Color3", args = {...}, Lerp = function(self, other, t) return self end} end
+Color3 = {fromRGB = color, new = color}
+ColorSequence = {new = struct("ColorSequence")}
 TweenInfo = {new = struct("TweenInfo")}
 Enum = setmetatable({}, {__index = function(_, a) return setmetatable({}, {__index = function(_, b) return a .. "." .. b end}) end})
 Random = {new = function() return {NextInteger = function(_, a, b) return math.random(a, b) end} end}
@@ -68,7 +70,7 @@ math.huge = math.huge
 
 local services = {}
 local function service(name) services[name] = services[name] or newInstance(name) return services[name] end
-service("TweenService")._props.Create = function() return {Play = function() end} end
+service("TweenService")._props.Create = function() local t = newInstance("Tween") return t end
 game = {GetService = function(_, name) return service(name) end}
 MOCK_PLAYERS = {}
 local players = service("Players")

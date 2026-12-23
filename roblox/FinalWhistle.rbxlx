@@ -2421,6 +2421,12 @@ local function card(parent, id, opts)
     BackgroundColor3 = opts.picked and Color3.fromRGB(46, 66, 30) or Color3.fromRGB(28, 42, 33)}, {corner(12), stroke(opts.picked and C.lime or TIER(c.ovr), opts.picked and 3 or 1.5)})
   if opts.onClick then f.Text = ""; f.AutoButtonColor = true; f.Active = not opts.disabled; f.Activated:Connect(function() if not opts.disabled and not busy then opts.onClick() end end) end
   if opts.disabled then f.BackgroundTransparency = .5 end
+  -- A soft tier-coloured glow from the top, like the website's card faces.
+  make("UIGradient", {Parent = f, Rotation = 90, Color = ColorSequence.new(TIER(c.ovr):Lerp(Color3.fromRGB(28, 42, 33), .78), Color3.fromRGB(20, 30, 24))})
+  if c.ability and not opts.small then
+    make("TextLabel", {Parent = f, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(18, 18), BackgroundColor3 = C.lime, Text = "★", TextSize = 11,
+      Font = Enum.Font.GothamBlack, TextColor3 = C.dark}, {corner(9)})
+  end
   make("TextLabel", {Parent = f, BackgroundTransparency = 1, Position = UDim2.fromOffset(8, 4), Size = UDim2.fromOffset(50, 26), Text = tostring(c.ovr), TextSize = 22, Font = Enum.Font.GothamBlack, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left})
   make("TextLabel", {Parent = f, BackgroundTransparency = 1, Position = UDim2.fromOffset(8, 28), Size = UDim2.fromOffset(50, 14), Text = c.position, TextSize = 11, Font = Enum.Font.GothamBold, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left})
   make("TextLabel", {Parent = f, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, opts.small and 30 or 36), Size = UDim2.fromOffset(opts.small and 40 or 52, opts.small and 40 or 52),
@@ -2525,6 +2531,10 @@ local function selectScreen()
   text(p, attacking and "YOU ATTACK" or "YOU DEFEND", 12, attacking and C.lime or C.blue, true)
   if state.submitted then text(p, "Locked in. Waiting for " .. rivalName() .. "…", 18, C.text, true) return end
   text(p, attacking and "Pick a Finisher, a Creator and a Runner." or "Pick two defenders and a keeper.", 18, C.text, true)
+  if state.turn < 2 then
+    text(p, attacking and "Tip: strikers suit Finisher, midfielders suit Creator and wingers suit Runner. Teammates with a link add chemistry. A ★ card has an ability you can arm once per match."
+      or "Tip: pick defenders who can handle their attackers' pace and dribbling. A centre-back with a full-back gives +2 shape. You choose who to mark after both lineups are shown.", 13, C.muted)
+  end
   if #state.required > 0 then
     local names = {}
     for _, id in ipairs(state.required) do table.insert(names, Cards.byId[id].name) end
@@ -2621,9 +2631,37 @@ local function markingScreen()
 end
 
 -- The verdict appears after a short pause so the numbers read first.
-local function reveal(label)
+local function reveal(label, delay)
   label.TextTransparency = 1
-  TweenService:Create(label, TweenInfo.new(.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 1.2), {TextTransparency = 0}):Play()
+  TweenService:Create(label, TweenInfo.new(.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, delay or 1.2), {TextTransparency = 0}):Play()
+end
+
+-- A short replay on a mini pitch: the Creator plays it to the Finisher, then the shot goes in or
+-- is stopped by the keeper or the defender marking the Finisher.
+local function replay(parent, h)
+  local pitch = make("Frame", {Parent = parent, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 170), BackgroundColor3 = Color3.fromRGB(34, 82, 50), ClipsDescendants = true}, {corner(12), stroke(Color3.fromRGB(61, 107, 73))})
+  make("Frame", {Parent = pitch, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.new(0, 2, 1, 0), BackgroundColor3 = Color3.fromRGB(80, 130, 92), BorderSizePixel = 0})
+  make("Frame", {Parent = pitch, AnchorPoint = Vector2.new(1, .5), Position = UDim2.fromScale(1, .5), Size = UDim2.new(.16, 0, .56, 0), BackgroundTransparency = 1}, {stroke(Color3.fromRGB(120, 170, 130), 2)})
+  make("Frame", {Parent = pitch, AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, 0, .5, 0), Size = UDim2.new(0, 8, .3, 0), BackgroundColor3 = C.text, BorderSizePixel = 0})
+  local spots = {
+    attack = {UDim2.fromScale(.66, .5), UDim2.fromScale(.42, .62), UDim2.fromScale(.55, .2)},
+    defense = {UDim2.fromScale(.78, .38), UDim2.fromScale(.78, .66), UDim2.fromScale(.93, .5)},
+  }
+  local function dot(id, pos, color)
+    return make("TextLabel", {Parent = pitch, AnchorPoint = Vector2.new(.5, .5), Position = pos, Size = UDim2.fromOffset(34, 34), BackgroundColor3 = color, Text = initials(Cards.byId[id].name),
+      TextSize = 12, Font = Enum.Font.GothamBlack, TextColor3 = C.dark, ZIndex = 2}, {corner(17)})
+  end
+  for i, id in ipairs(h.attackIds) do dot(id, spots.attack[i], C.lime) end
+  for i, id in ipairs(h.defenseIds) do dot(id, spots.defense[i], C.blue) end
+  local finisherMarker = 0
+  for d, slot in ipairs(h.marks) do if slot == 1 then finisherMarker = d end end
+  local stop = (h.keeperMatchup <= 0 or finisherMarker == 0) and spots.defense[3] or spots.defense[finisherMarker]
+  local target = h.goal and UDim2.new(1, -4, .5, 0) or stop
+  local ball = make("TextLabel", {Parent = pitch, AnchorPoint = Vector2.new(.5, .5), Position = spots.attack[2], Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, Text = "⚽", TextSize = 18, ZIndex = 3})
+  local pass = TweenService:Create(ball, TweenInfo.new(.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, .2), {Position = spots.attack[1]})
+  local shot = TweenService:Create(ball, TweenInfo.new(.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = target})
+  pass.Completed:Connect(function() shot:Play() end)
+  pass:Play()
 end
 
 local function resultScreen()
@@ -2631,6 +2669,7 @@ local function resultScreen()
   local p = panel(column)
   local mine = h.attacker == state.you
   text(p, "POSSESSION " .. h.number .. " · " .. (mine and "YOU ATTACKED" or "THEY ATTACKED"), 12, C.lime, true)
+  replay(p, h)
   local att = row(p)
   for i, id in ipairs(h.attackIds) do card(att, id, {small = true, note = ATTACK_ROLES[i]}) end
   text(p, "VS", 14, C.muted, true)
@@ -2641,7 +2680,7 @@ local function resultScreen()
   text(p, string.format("Keeper duel: %+.1f", h.keeperMatchup), 13, C.muted)
   for _, e in ipairs(h.abilities) do text(p, e.player .. " · " .. e.name .. (e.triggered and string.format(" +%d %s", e.value, string.upper(e.target)) or " did not trigger"), 13, e.triggered and C.lime or C.muted) end
   local verdict = text(p, h.goal and (mine and "GOAL!" or "THEY SCORE") or (mine and "BLOCKED" or "STOPPED!"), 40, (h.goal == mine) and C.lime or C.red, true)
-  reveal(verdict)
+  reveal(verdict, 1.5)
   if state.ready[state.you] then text(p, "Waiting for " .. rivalName() .. "…", 15, C.muted) return end
   button(p, state.turn >= state.turnLimit and "To full time" or "Next possession", function() send("next", {}) end, true)
 end
