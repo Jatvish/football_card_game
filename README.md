@@ -34,6 +34,18 @@ Choose **Quick Match** (6 possessions, 2 uses per card and no forced rotation), 
 - **Divisions:** Ranked rating places you in Division 10 up to the Elite Division. Reaching a division for the first time pays a one-off coin reward (300 to 3,000 coins), shown on the match rewards screen. Migration `003_progression.sql` stores the best division reached.
 - **Pick my best 12:** the Ranked squad dialog can fill your squad with your highest-rated players in one tap.
 
+## Updated version (beta)
+
+A switch at the top of the page moves between **Old**, the game as it was, and **Updated** at `/v2/`. The Updated game is a faster, simpler match:
+
+- Each turn the attacker plays a shooter and a helper, and the defender plays a defender and a keeper.
+- Both secretly pick a lane: left, centre or right. If the defender guesses the lane, their defence gets +6. A shooter on their favourite side gets +3.
+- Cards that play rest the next time their side plays. Abilities trigger on their own.
+- There are 6 turns, 3 attacks each. If the score is level, penalties use the same lane guess.
+- **Squad chemistry:** every link to a squadmate who shared a club or national team gives that card +1 OVR, up to +3. The squad view draws each link on the pitch and shows the team OVR with and without chemistry.
+
+The rules are in `public/v2/rules.js`, the rooms are in `v2-server.js` under `/api/v2/`, and the page is in `public/v2/`. The Old game's files and API are unchanged apart from the switch.
+
 ## Player cards
 
 There are 150 cards: the original 50 with licensed photos, and 100 added in v3.0 (30 forwards, 29 midfielders, 26 defenders and 15 goalkeepers, from Beckenbauer and Van Basten to Yamal and Musiala). The new cards show a badge with the player's initials until licensed photos are added. Chemistry is rebuilt from every card's club and national-team windows, so the new players link with the original 50 (for example Eto'o with Messi, or Bergkamp with Henry at Arsenal). With the bigger pool, the defence baseline is 3 instead of 4, which keeps about half of attacks scoring.
