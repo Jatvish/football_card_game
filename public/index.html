@@ -15,8 +15,12 @@
 </span>
 </a>
 <nav aria-label="Main navigation">
-<button class="quiet" id="libraryButton">Player collection</button>
+<button class="quiet" id="shopButton">Shop</button>
+<button class="quiet" id="libraryButton"><span class="hide-sm">Player c</span><span class="show-sm">C</span>ollection</button>
+<button class="coin-balance" id="coinBalance" hidden aria-label="Your coins. Open the shop"><i aria-hidden="true"></i><b>0</b></button>
 <button class="quiet" id="rulesButton">How to play</button>
+<button class="quiet sound-toggle" id="settingsButton" aria-label="Settings">⚙</button>
+<button class="quiet sound-toggle" id="soundToggle" aria-pressed="true" aria-label="Match sounds on">🔊</button>
 <span class="live">
 <i>
 </i> ONLINE 1V1</span>
@@ -65,10 +69,22 @@
 <p class="eyebrow">ENTER THE DUGOUT</p>
 <label for="name">Manager name</label>
 <input id="name" maxlength="24" placeholder="Your nickname" value="Manager">
-<label for="gameMode">Friendly match format</label>
-<select id="gameMode"><option value="quick">Quick match · 6 possessions</option><option value="full">Tactical match · 12 possessions</option><option value="penalties">Penalties only</option></select>
-<label for="difficulty">Coach AI difficulty</label>
-<select id="difficulty"><option value="rookie">Rookie · learn the game</option><option value="pro" selected>Pro · balanced challenge</option><option value="legend">Legend · strongest choices</option></select>
+<span class="field-label" id="modeLabel">Friendly match format</span>
+<div class="mode-tiles" role="radiogroup" aria-labelledby="modeLabel">
+<button type="button" class="mode-tile" role="radio" data-mode="quick" aria-checked="true"><b>Quick</b><small>6 possessions · about 5 minutes</small></button>
+<button type="button" class="mode-tile" role="radio" data-mode="full" aria-checked="false"><b>Tactical</b><small>12 possessions · full rotation</small></button>
+<button type="button" class="mode-tile" role="radio" data-mode="penalties" aria-checked="false"><b>Penalties</b><small>Straight to the shootout</small></button>
+</div>
+<label for="gameMode" class="visually-hidden">Friendly match format</label>
+<select id="gameMode" class="visually-hidden" tabindex="-1"><option value="quick">Quick match · 6 possessions</option><option value="full">Tactical match · 12 possessions</option><option value="penalties">Penalties only</option></select>
+<span class="field-label" id="difficultyLabel">Coach AI difficulty</span>
+<div class="difficulty-pills" role="radiogroup" aria-labelledby="difficultyLabel">
+<button type="button" role="radio" data-difficulty="rookie" aria-checked="false">Rookie</button>
+<button type="button" role="radio" data-difficulty="pro" aria-checked="true">Pro</button>
+<button type="button" role="radio" data-difficulty="legend" aria-checked="false">Legend</button>
+</div>
+<label for="difficulty" class="visually-hidden">Coach AI difficulty</label>
+<select id="difficulty" class="visually-hidden" tabindex="-1"><option value="rookie">Rookie · learn the game</option><option value="pro" selected>Pro · balanced challenge</option><option value="legend">Legend · strongest choices</option></select>
 <button class="primary quick-start" id="practice">Play vs Coach AI →</button>
 <small>No account needed for Quick or Tactical friendlies.</small>
 </div>
@@ -99,12 +115,16 @@
   <div id="accountLoggedIn" hidden><div><p class="eyebrow">YOUR CLUB ACCOUNT</p><strong>Signed in as <span id="accountName"></span></strong><small>Your cards, rewards, Ranked rating and match record are saved to the database.</small></div><button class="secondary" id="signOut">Sign out</button></div>
   <p class="account-note" id="accountNote">Create an account to enable persistent Ranked play. Friendly matches remain available without an account.</p>
  </div>
- <div class="ranked-copy"><p class="eyebrow">RANKED CLUB · BUILD WITH WHAT YOU OWN</p><h2>Ranked season.</h2><p>Build a squad using only players you have unlocked. Take that collection into a 12-possession match against Coach AI. Earn XP, raise your rating, master individual cards and unlock new players. <b>Every 250 XP raises your Manager Level and grants one new player card while cards remain.</b> XP does not directly boost player stats or match strength. Sign in to keep your club, rewards and ranked record saved across devices.</p><div class="ranked-stats"><div><small>RATING</small><strong id="rankRating">1000</strong></div><div><small>LEVEL · XP PROGRESS</small><strong id="rankLevel">1</strong></div><div><small>RECORD</small><strong id="rankRecord">0–0</strong></div><div><small>COLLECTION</small><strong id="rankCollection">12 / 50</strong></div><div><small>BEST STREAK</small><strong id="rankBestStreak">0</strong></div></div></div>
+ <div class="ranked-copy"><p class="eyebrow">RANKED CLUB · BUILD WITH WHAT YOU OWN</p><h2>Ranked season.</h2><p>Build a squad using only players you have unlocked. Take that collection into a 12-possession match against Coach AI. Earn XP, raise your rating, master individual cards and unlock new players. <b>Every 250 XP raises your Manager Level and grants one new player card while cards remain.</b> XP does not directly boost player stats or match strength. Sign in to keep your club, rewards and ranked record saved across devices.</p><div class="rank-division" id="rankDivision"></div><div class="ranked-stats"><div><small>RATING</small><strong id="rankRating">1000</strong></div><div><small>LEVEL · XP PROGRESS</small><strong id="rankLevel">1</strong></div><div><small>RECORD</small><strong id="rankRecord">0–0</strong></div><div><small>COLLECTION</small><strong id="rankCollection">12 / 50</strong></div><div><small>BEST STREAK</small><strong id="rankBestStreak">0</strong></div></div></div>
  <div class="ranked-actions"><p class="eyebrow">YOUR CLUB</p><div id="rankSquadSummary" class="rank-squad-summary">12-player squad · 3 F / 3 M / 4 D / 2 GK</div><div id="rankedStakes" class="rank-squad-summary">Coach AI: Pro · win +16 / loss −12 rating</div><button class="secondary" id="editRankedSquad">Manage ranked squad</button><button class="primary" id="rankedPlay">Play ranked match →</button></div>
  <div class="ranked-extras" id="rankedExtras" hidden>
   <section class="club-widget daily-reward-widget">
    <div><p class="eyebrow">DAILY REWARD</p><h3>Spin the wheel.</h3><p>Tap to open the full-size wheel, see every prize and its odds, then watch it land on your server-selected reward. XP moves your Manager Level toward a new player unlock.</p></div>
    <div class="spin-area"><div class="spin-wheel" id="dailyWheel" aria-hidden="true"><span>FW</span></div><button class="primary" id="spinDaily">Spin daily reward</button><p id="spinResult" class="section-note" aria-live="polite">One spin available each day.</p></div>
+  </section>
+  <section class="club-widget shop-widget">
+   <div><p class="eyebrow">TRANSFER SHOP</p><h3>Spend your coins.</h3><p>Buy Standard, Premium and Icon packs, or sign a player from today's market. Coins come from Ranked matches, missions and new levels.</p></div>
+   <div class="shop-widget-side"><small>YOUR COINS</small><b class="coin-amount"><i aria-hidden="true"></i><span id="widgetCoins">0</span></b><button class="primary" id="openShopWidget">Open the shop →</button></div>
   </section>
   <section class="club-widget pack-widget">
    <div><p class="eyebrow">PLAYER PACKS</p><h3>Grow your collection.</h3><p>Open a pack to reveal up to three players you don't own yet. Higher-rated cards are rarer.</p></div>

@@ -23,9 +23,47 @@ Choose **Quick Match** (6 possessions, 2 uses per card and no forced rotation), 
 - Each card has a special ability. Managers choose activations before revealing. An activated ability is consumed when the possession resolves, whether its trigger succeeds or fails. The selection screen labels each ability as will trigger, can't trigger in this role, or depends on the opponent. Armed cards show an on-card status and expected bonus; resolved lineup slots and the replay show the exact `+2` / `+3` outcome or `NOT TRIGGERED · USED` beside the player.
 - Both lineups remain secret until committed. The defender then assigns two different markers. One attacker stays unmarked. Both players review the full result before the next possession.
 - Full-time ties and the Penalties only mode use alternating kicks, early clinching, then sudden death. On each kick the shooter commits a taker and aim; the defender commits a keeper and dive. Resolve that single kick, review the result, then swap roles. Five attempts each; sudden-death wins require equal attempts. All six takers must be used before reuse. Normal charges and abilities are suspended. Penalties are probabilistic; normal possessions are deterministic.
+- Look and feel: card frames by tier (Gold, Elite, Legend, Icon, with a moving shine on Legend and Icon), club crests on the scoreboard and a score pop when a goal goes in, a VS kick-off card after the deal, a full-screen GOAL!, SAVED! or BLOCKED! moment after each possession and kick, mode tiles and difficulty pills on the home page, and a collection with tier progress, owned and locked filters and sorting.
 - Match presentation: a card shuffle and deal animation opens each match and rematch (skippable, and off when the device asks for reduced motion), squad cards land one by one, and revealed lineups flip over. Defenders pick markers by tapping attackers, penalties use tappable taker cards and a three-zone goal, abilities arm with one tap, and an invitation link opens a join card for that room. The club panels (spin, packs, missions, leaderboard, achievements) appear after sign-in.
 - Three Coach AI difficulties (Rookie, Pro, Legend) that differ in lineup choice, ability arming and marking, simplified match result summaries with expandable calculations, illustrated goal/save/block replays, visible ability bonuses above the player in the replay and result lineup, match journal, searchable collection, attribute/ability inspector, chemistry explanations, lineup suggestions, rematches, mobile layout and reconnect handling.
 - Database-backed Ranked Club: account registration/sign-in, a 12-card starter collection, owned-card squad management (3 F / 3 M / 4 D / 2 GK), XP and manager levels, rating, win/loss record, win streaks, daily missions, daily prize wheel, player packs with animated three-card reveals, collection completion achievements, weekly leaderboard, Player of the Match, and per-card mastery XP/levels from appearances, goals, defensive stops and successful abilities.
+
+## Training and divisions
+
+- **Training:** open an owned player in the collection and spend coins to raise their training level (300 coins × the current level, up to level 10). Levels 4, 7 and 10 give that card +1, +2 and +3 on every attribute in Ranked matches only. Trained cards show a TRAINED badge in the match.
+- **Divisions:** Ranked rating places you in Division 10 up to the Elite Division. Reaching a division for the first time pays a one-off coin reward (300 to 3,000 coins), shown on the match rewards screen. Migration `003_progression.sql` stores the best division reached.
+- **Pick my best 12:** the Ranked squad dialog can fill your squad with your highest-rated players in one tap.
+
+## Tutorial, settings and accessibility
+
+- **First-match tutorial:** a short tip appears for each phase of your first match (attacking, defending, marking, results, penalties, full time). "Got it" moves on and "Skip tutorial" turns it off. Settings can show it again.
+- **Settings (⚙):** match sounds, reduce motion (skips the deal, intro and goal animations even if the device doesn't ask for it) and the tutorial.
+- **Keyboard:** Tab moves between cards and buttons, Enter or Space picks, and Escape skips the deal, the intro and pack reveals. Focus is always outlined.
+- **Phones:** the top bar wraps onto two rows and the menu scrolls sideways.
+
+## Sounds and match stats
+
+- **Sounds:** whistles at kick-off and full time, a crowd roar for goals, a thud for saves, card flicks during the deal and chimes for pack reveals and training. They are made in the browser with the Web Audio API, so there are no audio files. The speaker button in the top bar mutes them, and the choice is remembered on that device.
+- **Match stats:** the full-time screen shows a possession-by-possession timeline, side-by-side bars for goals, attacks, conversion, attack and defence power, stops, abilities and chemistry, and who finished each goal.
+
+## Weekly events
+
+The shop's **Weekly events** tab lists five Ranked objectives that reset every Monday: play 5 matches (600 coins), win 3 (Standard Pack), score 10 goals (800 coins), keep 2 clean sheets (Premium Pack) and win 8 (Icon Pack). Each reward is claimed once per week. Forfeited matches don't count. Migration `004_weekly.sql` adds the progress table.
+
+## Coins and the shop
+
+Signed-in managers earn coins by playing: 300 for a Ranked win or 120 for a loss, plus 20 per goal, 75 for each daily mission and 250 for each new Manager Level. Leaving a Ranked match early earns nothing. New and existing accounts start with 1,000 coins. There are no real-money purchases.
+
+The shop (header button, coin balance or the club panel) sells three packs and a daily market. Prices, tiers and odds live in `public/economy.js`, which the server uses to charge and draw and the browser uses to display.
+
+- Tiers by OVR: Icon 97+, Legend 96, Elite 94–95, Gold up to 93.
+- Standard Pack (1,200): three players, 60% Gold, 30% Elite, 8% Legend, 2% Icon per card.
+- Premium Pack (3,000): four players, the first one Elite or better.
+- Icon Pack (7,500): one player, 75% Legend, 25% Icon.
+- Daily market: six players chosen from the date, always including a Legend or Icon, priced by tier (Gold 1,500, Elite 3,000, Legend 6,000, Icon 12,000). Players you own can't be bought.
+- Duplicates from packs are sold automatically: Gold 150, Elite 300, Legend 600, Icon 1,200.
+
+Purchases run in one database transaction that locks the profile, so two purchases at once can't spend the same coins twice. Every purchase is recorded in `fw_shop_purchases`. Opening a pack plays a reveal in the colour of the best card, with the best card turned over last.
 
 ## Scoring contract
 
@@ -72,5 +110,13 @@ Recommended low-cost setup: keep the Node web service on Render and use Neon Pos
 `render.yaml` declares `DATABASE_URL` with `sync: false` so the secret is added in Render's Environment UI rather than committed to Git. Never commit `.env` or a live database URL. `.env.example` shows the expected local-development variables. Local development can use the same Neon URL in a private `.env` file.
 
 Use **one Render web-service instance** for now. Live match rooms remain in server memory: a restart/deploy clears active rooms, and rooms expire after two hours without activity. Ranked accounts, cards, XP, rating, rewards, mastery and match history persist in PostgreSQL. Ranked currently plays against Coach AI; online PvP ranked matchmaking is not included yet. The weekly leaderboard ranks managers who have completed Ranked matches.
+
+Security settings:
+
+- The database connection always verifies the server's TLS certificate. Neon's certificates come from a public authority that Node already trusts, so a Neon URL with `sslmode=require` (or `sslmode=verify-full`) needs nothing else. For a provider with a private certificate authority or a self-signed certificate, put its PEM certificate in `PG_CA_CERT`, or `sslmode=require` will refuse to connect. `sslmode=prefer` and `allow` don't force TLS.
+- Set `CLIENT_IP_HEADER=true-client-ip` on Render (already in `render.yaml`) so the room and sign-in limits count each player separately. Render's edge rewrites that header with the real address, and the server reads it only from requests that come through a private proxy address. Without it, every player behind Render's proxy shares one limit.
+- Failed sign-ins are limited to 8 per username from each address and 30 per address in 15 minutes, and new accounts to 5 per address per hour.
+- Players only see messages written for them. Unexpected errors return a generic message with a short reference, and the full error is written to the server log under that reference.
+- A finished Ranked result is saved in the background, so a slow or failing database can't freeze the end-of-match screen. A failed save goes into a retry queue that tries every 15 seconds for up to an hour, even after a rematch or after the player leaves, and a match is never counted twice.
 
 Session tokens are kept by the browser and sent only in POST bodies, never invitation links. Mutations reject stale match/turn identifiers, cross-origin browser requests, oversized bodies and unauthorized players. The included room-creation rate cap is a basic safeguard; a public competitive launch should add distributed rate limiting, stronger abuse monitoring, automated backups and a proper matchmaking service.

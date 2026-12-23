@@ -3,12 +3,20 @@ import {randomBytes,randomInt} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dirname,join} from 'node:path';
-import {attack,defense,evaluate,lineups,requiredCards,validateLineup,penaltyChance,abilityOutlook} from './public/engine.js';
+import {attack,defense,evaluate,lineups,requiredCards,validateLineup,penaltyChance,abilityOutlook,GameError} from './public/engine.js';
 import {createDatabase,dbInternals} from './database.js';
+import {trainingBoost} from './public/economy.js';
 const root=dirname(fileURLToPath(import.meta.url));
 export const db=JSON.parse(await readFile(join(root,'data/players.json'),'utf8'));
 export const database=await createDatabase(db.cards);
 const byId=new Map(db.cards.map(c=>[c.id,c]));
+// A player's own copy of a card (trained Ranked cards carry boosted stats).
+const cardOf=(p,id)=>p.cards.find(c=>c.id===id)||byId.get(id);
+// Ranked cards trained by the manager get +boost on every attribute, capped at 99.
+export function boosted(card,boost){
+ if(!boost)return card;
+ return {...card,trained:boost,stats:Object.fromEntries(Object.entries(card.stats).map(([k,v])=>[k,Math.min(99,v+boost)]))};
+}
 const sum=cs=>cs.reduce((s,c)=>s+c.ovr,0),token=()=>randomBytes(24).toString('hex');
 // Ranked rating change by Coach AI difficulty: an easy win is worth little and an easy loss costs more.
 export const RANKED_RATING={rookie:{win:6,loss:-14},pro:{win:16,loss:-12},legend:{win:26,loss:-8}};
@@ -34,21 +42,21 @@ export function draft(){
   const gaps=['F','M','D','G'].map(cat=>Math.abs(sum(squads[0].filter(c=>c.category===cat))-sum(squads[1].filter(c=>c.category===cat))));
   if(Math.abs(sum(squads[0])-sum(squads[1]))<=8&&gaps.every(g=>g<=8))return squads;
  }
- throw Error('Unable to deal a balanced squad. Please retry.');
+ throw new GameError('Unable to deal a balanced squad. Please retry.',503);
 }
 export function player(name,bot=false){return {name:String(name||'Manager').trim().slice(0,24)||'Manager',token:token(),bot,cards:[],uses:{},spent:[],lineup:null,activated:[],score:0,ready:false,rematch:false,penalty:null}}
 export function newRoom(name,practice=false,mode='full',options={}){
- if(!['quick','full','ranked','penalties'].includes(mode))throw Error('Choose a valid game mode.');
- if(mode==='ranked'&&!practice)throw Error('Ranked collection matches are currently played against Coach AI.');
+ if(!['quick','full','ranked','penalties'].includes(mode))throw new GameError('Choose a valid game mode.');
+ if(mode==='ranked'&&!practice)throw new GameError('Ranked collection matches are currently played against Coach AI.');
  const squads=draft(),players=[player(name),practice?player(mode==='ranked'?'Ranked Coach':'Coach AI',true):null];
  if(mode==='ranked'){
   const ids=options.squad;
-  if(!Array.isArray(ids)||ids.length!==12||new Set(ids).size!==12)throw Error('Choose exactly 12 different owned players for your ranked squad.');
+  if(!Array.isArray(ids)||ids.length!==12||new Set(ids).size!==12)throw new GameError('Choose exactly 12 different owned players for your ranked squad.');
   const cards=ids.map(id=>byId.get(id));
-  if(cards.some(c=>!c))throw Error('Your ranked squad contains an unknown player.');
+  if(cards.some(c=>!c))throw new GameError('Your ranked squad contains an unknown player.');
   const counts=Object.fromEntries(['F','M','D','G'].map(cat=>[cat,cards.filter(c=>c.category===cat).length]));
-  if(counts.F!==3||counts.M!==3||counts.D!==4||counts.G!==2)throw Error('Ranked squads need 3 forwards, 3 midfielders, 4 defenders and 2 goalkeepers.');
-  squads[0]=cards;
+  if(counts.F!==3||counts.M!==3||counts.D!==4||counts.G!==2)throw new GameError('Ranked squads need 3 forwards, 3 midfielders, 4 defenders and 2 goalkeepers.');
+  squads[0]=cards.map(c=>boosted(c,options.boosts?.[c.id]||0));
  }
  players[0].cards=squads[0];if(players[1])players[1].cards=squads[1];
  const quick=mode==='quick';
@@ -68,24 +76,24 @@ export function snapshot(r,idx){
   players:r.players.map(x=>x?{name:x.name,score:x.score,ready:x.ready,rematch:x.rematch,bot:x.bot}:null),
   cards:p.cards,uses:p.uses,spent:p.spent,submitted:!!p.lineup,opponentSubmitted:!!op?.lineup,ownLineup:p.lineup,ownActivated:p.activated,
   required:r.stage==='playing'&&r.phase==='select'?requiredCards(p,kind,r.cap):[],
-  revealed:r.phase==='marking'?{attack:r.players[ai].lineup.map(id=>byId.get(id)),defense:r.players[1-ai].lineup.map(id=>byId.get(id)),activated:r.players.flatMap(p=>p.activated)}:null,
+  revealed:r.phase==='marking'?{attack:r.players[ai].lineup.map(id=>cardOf(r.players[ai],id)),defense:r.players[1-ai].lineup.map(id=>cardOf(r.players[1-ai],id)),activated:r.players.flatMap(p=>p.activated)}:null,
   history:r.history,last:r.last,winner:r.winner,forfeit:r.forfeit,
   shootout:r.shootout?{round:Math.floor(r.shootout.history.length/2)+1,kick:r.shootout.history.length+(r.phase==='penalty-result'?0:1),shooter:(r.shootout.first+r.shootout.history.length)%2,attempts:r.shootout.attempts,scores:r.shootout.scores,history:r.shootout.history,submitted:!!p.penalty,opponentSubmitted:!!op.penalty,used:r.shootout.used[idx]}:null,
   squadTotals:r.players.map(x=>x?sum(x.cards):null),ranked:idx===r.rankAccount?.player&&r.rankProfile?{profile:r.rankProfile,reward:r.rankReward}:null};
 }
 export function select(r,idx,b){
- if(r.stage!=='playing'||r.phase!=='select')throw Error('Card selection is closed.');
- const p=r.players[idx];if(p.lineup)throw Error('Your lineup is already locked.');
+ if(r.stage!=='playing'||r.phase!=='select')throw new GameError('Card selection is closed.');
+ const p=r.players[idx];if(p.lineup)throw new GameError('Your lineup is already locked.');
  validateLineup(p,b.ids,idx===attackingIndex(r)?'attack':'defense',r.cap);
  const activated=b.activated||[];
- if(!Array.isArray(activated)||new Set(activated).size!==activated.length||activated.some(id=>!b.ids.includes(id)||p.spent.includes(id)))throw Error('Activate only selected cards with an unused ability.');
+ if(!Array.isArray(activated)||new Set(activated).size!==activated.length||activated.some(id=>!b.ids.includes(id)||p.spent.includes(id)))throw new GameError('Activate only selected cards with an unused ability.');
  p.lineup=[...b.ids];p.activated=[...activated];if(r.players.every(p=>p.lineup))r.phase='marking';
 }
 export function mark(r,idx,marks){
- if(r.stage!=='playing'||r.phase!=='marking'||idx===attackingIndex(r))throw Error('It is not your marking phase.');
- if(!Array.isArray(marks)||marks.length!==2||marks.some(x=>!Number.isInteger(x)||x<0||x>2)||marks[0]===marks[1])throw Error('Mark two different attackers.');
+ if(r.stage!=='playing'||r.phase!=='marking'||idx===attackingIndex(r))throw new GameError('It is not your marking phase.');
+ if(!Array.isArray(marks)||marks.length!==2||marks.some(x=>!Number.isInteger(x)||x<0||x>2)||marks[0]===marks[1])throw new GameError('Mark two different attackers.');
  const ai=attackingIndex(r),a=r.players[ai],d=r.players[1-ai];
- const A=a.lineup.map(id=>byId.get(id)),D=d.lineup.map(id=>byId.get(id));
+ const A=a.lineup.map(id=>cardOf(a,id)),D=d.lineup.map(id=>cardOf(d,id));
  const result=evaluate(A,D,marks,db.chemistry,[...a.activated,...d.activated]);
  if(result.goal)a.score++;
  for(const p of [a,d]){for(const id of p.lineup)p.uses[id]=(p.uses[id]||0)+1;p.spent.push(...p.activated);p.ready=false}
@@ -101,18 +109,18 @@ export function advance(r){
  }else r.phase='select';
 }
 export function penalty(r,idx,b,random=()=>randomInt(1000000)/1000000){
- if(r.stage!=='shootout'||r.phase!=='penalty')throw Error('No penalty selection in progress.');
+ if(r.stage!=='shootout'||r.phase!=='penalty')throw new GameError('No penalty selection in progress.');
  const p=r.players[idx],s=r.shootout,shooter=(s.first+s.history.length)%2;
- if(p.penalty)throw Error('Your penalty choice is already locked.');
+ if(p.penalty)throw new GameError('Your penalty choice is already locked.');
  if(idx===shooter){
   const taker=p.cards.find(c=>c.id===b.taker&&['F','M'].includes(c.category));
-  if(!taker||s.used[idx].includes(taker.id))throw Error('Choose an eligible unused penalty taker.');
-  if(!['left','center','right'].includes(b.aim))throw Error('Choose a shot direction.');
+  if(!taker||s.used[idx].includes(taker.id))throw new GameError('Choose an eligible unused penalty taker.');
+  if(!['left','center','right'].includes(b.aim))throw new GameError('Choose a shot direction.');
   p.penalty={taker,aim:b.aim};
  }else{
   const keeper=p.cards.find(c=>c.id===b.keeper&&c.category==='G');
-  if(!keeper)throw Error('Choose your goalkeeper.');
-  if(!['left','center','right'].includes(b.dive))throw Error('Choose a dive direction.');
+  if(!keeper)throw new GameError('Choose your goalkeeper.');
+  if(!['left','center','right'].includes(b.dive))throw new GameError('Choose a dive direction.');
   p.penalty={keeper,dive:b.dive};
  }
  if(!r.players.every(x=>x.penalty))return;
@@ -129,7 +137,7 @@ export function penalty(r,idx,b,random=()=>randomInt(1000000)/1000000){
  if(early||sudden){r.stage='ended';r.phase='ended';r.winner=s.scores[0]>s.scores[1]?0:1}
 }
 export function nextPenalty(r,idx){
- if(r.stage!=='shootout'||r.phase!=='penalty-result')throw Error('No penalty result to continue from.');
+ if(r.stage!=='shootout'||r.phase!=='penalty-result')throw new GameError('No penalty result to continue from.');
  r.players[idx].ready=true;
  if(r.players.every(p=>p.ready)){r.phase='penalty';r.players.forEach(p=>p.ready=false)}
 }
@@ -164,7 +172,7 @@ export function runBot(r){
    const ids=pick.cs.map(c=>c.id);select(r,idx,{ids,activated:botActivations(p,pick.cs,kind,level)});
   }
   if(r.phase==='marking'&&idx!==attackingIndex(r)){
-   const a=r.players[1-idx].lineup.map(id=>byId.get(id)),d=p.lineup.map(id=>byId.get(id)),choices=[];
+   const a=r.players[1-idx].lineup.map(id=>cardOf(r.players[1-idx],id)),d=p.lineup.map(id=>cardOf(p,id)),choices=[];
    for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(i!==j)choices.push([i,j]);
    const active=r.players.flatMap(x=>x.activated);
    choices.sort((x,y)=>evaluate(a,d,x,db.chemistry,active).margin-evaluate(a,d,y,db.chemistry,active).margin);
@@ -220,64 +228,141 @@ export async function persistRankedResult(r,store=database){
  if(!store||r.mode!=='ranked'||r.stage!=='ended'||!r.rankAccount)return null;
  if(r.rankResultPersistedMatch===r.match)return {profile:r.rankProfile,reward:r.rankReward};
  if(!r.rankResultPromise){
-  const match=r.match;
-  r.rankResultPromise=store.recordRankedResult(r.rankAccount,match,rankedPerformance(r,r.rankAccount))
-   .then(result=>{
-    if(r.match===match){r.rankProfile=result.profile;r.rankReward=result.reward;r.rankResultPersistedMatch=match;}
-    return result;
-   })
-   .catch(error=>{r.rankResultPromise=null;throw error});
+  const match=r.match,account=r.rankAccount,performance=rankedPerformance(r,account);
+  const saved=result=>{if(r.match===match){r.rankProfile=result.profile;r.rankReward=result.reward;r.rankResultPersistedMatch=match;}return result};
+  const promise=store.recordRankedResult(account,match,performance).then(saved)
+   .catch(error=>{
+    // Keep the result safe even if the room moves on (rematch, leave, cleanup):
+    // it is retried from a queue that does not depend on the room or on polling.
+    if(r.rankResultPromise===promise)r.rankResultPromise=null;
+    r.rankQueuedMatch=match;queueSave({store,account,match,performance,onSaved:saved});
+    throw error;
+   });
+  r.rankResultPromise=promise;
  }
  return r.rankResultPromise;
 }
 
-export function createApp(){
- const rooms=new Map(),limits=new Map();
+// Save a finished Ranked result without making the player wait for the database.
+// If the database is down, the match screen keeps working and the save is retried
+// on later polls, at most every 15 seconds.
+export function persistInBackground(r,store=database){
+ if(!store||r.mode!=='ranked'||r.stage!=='ended'||!r.rankAccount||r.rankResultPersistedMatch===r.match)return;
+ if(r.rankResultPromise||r.rankQueuedMatch===r.match)return;
+ persistRankedResult(r,store).catch(error=>console.error('Could not save Ranked result, will retry',r.match,error.message));
+}
+
+// Ranked results whose save failed, retried every 15 seconds for up to an hour.
+// The database ignores a match it already has, so a retry can never count twice.
+const pendingSaves=new Map();let retryTimer=null;
+function queueSave(job){
+ if(!pendingSaves.has(job.match))pendingSaves.set(job.match,{...job,attempts:0,busy:false});
+ if(!retryTimer){retryTimer=setInterval(()=>retryPendingSaves(),15000);retryTimer.unref?.()}
+}
+export const pendingSaveCount=()=>pendingSaves.size;
+export async function retryPendingSaves(){
+ for(const [match,job] of pendingSaves){
+  if(job.busy)continue;job.busy=true;
+  try{const result=await job.store.recordRankedResult(job.account,match,job.performance);pendingSaves.delete(match);job.onSaved(result)}
+  catch(error){if(++job.attempts>=240){pendingSaves.delete(match);console.error('Gave up saving Ranked result',match,error.message)}}
+  finally{job.busy=false}
+ }
+ if(!pendingSaves.size&&retryTimer){clearInterval(retryTimer);retryTimer=null}
+}
+
+// The player's address for rate limits. Behind Render's proxy every request comes
+// from an internal address, so set CLIENT_IP_HEADER=true-client-ip there: Render's
+// edge overwrites that header with the real client address. The header is only
+// read when the request arrives from a private proxy address, so a player who
+// reaches the server directly cannot set it themselves.
+const PRIVATE_PEER=/^(::ffff:)?(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|^::1$|^f[cd][0-9a-f]{2}:/i;
+export function clientIp(req,env=process.env){
+ const peer=req.socket?.remoteAddress||'unknown',header=String(env.CLIENT_IP_HEADER||'').trim().toLowerCase();
+ if(!header||!PRIVATE_PEER.test(peer))return peer;
+ const value=String(req.headers[header]||'').split(',')[0].trim();
+ return /^[0-9a-f.:]{2,45}$/i.test(value)?value:peer;
+}
+
+// Fixed-window counters for rate limits, keyed by address or username.
+export function createLimiter(){
+ const buckets=new Map();
+ const hit=(key,limit,windowMs,now=Date.now())=>{
+  let b=buckets.get(key);if(!b||now-b.start>windowMs){b={start:now,count:0,windowMs};buckets.set(key,b)}
+  b.count++;return b.count<=limit;
+ };
+ const blocked=(key,limit,now=Date.now())=>{const b=buckets.get(key);return !!b&&now-b.start<=b.windowMs&&b.count>=limit};
+ const clear=key=>buckets.delete(key);
+ const sweep=(now=Date.now())=>{for(const [k,b] of buckets)if(now-b.start>b.windowMs)buckets.delete(k)};
+ return {hit,blocked,clear,sweep,size:()=>buckets.size};
+}
+export const AUTH_LIMITS={loginPerUser:8,loginPerIp:30,loginWindowMs:15*60000,registerPerIp:5,registerWindowMs:60*60000};
+
+export function createApp(options={}){
+ const store=options.database===undefined?database:options.database;
+ const rooms=new Map(),limits=createLimiter();
  const cleanup=setInterval(()=>{for(const [c,r] of rooms)if(Date.now()-r.lastSeen>7200000){
    // An abandoned Ranked match counts as a loss instead of vanishing.
-   if(r.mode==='ranked'&&r.rankAccount&&forfeit(r,r.rankAccount.player))persistRankedResult(r).catch(error=>console.error('Could not record abandoned Ranked match',error.message));
+   if(r.mode==='ranked'&&r.rankAccount&&forfeit(r,r.rankAccount.player))persistInBackground(r,store);
    rooms.delete(c);
-  }for(const [ip,v] of limits)if(Date.now()-v.start>60000)limits.delete(ip)},60000);cleanup.unref();
+  }limits.sweep()},60000);cleanup.unref();
  const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
- const body=async req=>{let bytes=0,chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>12000)throw Error('Request too large.');chunks.push(chunk)}const value=JSON.parse(Buffer.concat(chunks).toString()||'{}');if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid request.');return value};
+ const body=async req=>{let bytes=0,chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>12000)throw new GameError('Request too large.',413);chunks.push(chunk)}const value=JSON.parse(Buffer.concat(chunks).toString()||'{}');if(!value||typeof value!=='object'||Array.isArray(value))throw new GameError('Invalid request.');return value};
  const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
   res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   try{
    const path=new URL(req.url,'http://localhost').pathname;
-   if(path==='/health')return json(res,200,{ok:true,version:'2.4',cards:db.cards.length,rooms:rooms.size,database:!!database});
+   if(path==='/health')return json(res,200,{ok:true,version:'2.4',cards:db.cards.length,rooms:rooms.size,database:!!store});
    if(path==='/api/cards'&&req.method==='GET')return json(res,200,db);
    if(path.startsWith('/api/')){
     if(req.method!=='POST')return json(res,405,{error:'Use POST.'});
-    if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return json(res,403,{error:'Cross-origin request rejected.'});
+    if(req.headers.origin){let host=null;try{host=new URL(req.headers.origin).host}catch{}if(host!==req.headers.host)return json(res,403,{error:'Cross-origin request rejected.'})}
     const b=await body(req);
-    if(path==='/api/auth/register'||path==='/api/auth/login'||path==='/api/auth/me'||path==='/api/auth/logout'||path==='/api/profile/squad'||path==='/api/rewards/spin'||path==='/api/rewards/open-pack'||path==='/api/leaderboard'){
-     if(!database)return json(res,503,{error:'Account and Ranked features need a PostgreSQL database. Add DATABASE_URL in your Render environment settings.'});
-     if(path==='/api/auth/register')return json(res,201,await database.register(b.username,b.password));
-     if(path==='/api/auth/login')return json(res,200,await database.login(b.username,b.password));
-     const account=await database.session(b.authToken);
-     if(path==='/api/auth/logout'){if(account)await database.logout(b.authToken);return json(res,200,{ok:true})}
+    if(path==='/api/auth/register'||path==='/api/auth/login'||path==='/api/auth/me'||path==='/api/auth/logout'||path==='/api/profile/squad'||path==='/api/rewards/spin'||path==='/api/rewards/open-pack'||path==='/api/leaderboard'||path.startsWith('/api/shop')||path==='/api/events'||path==='/api/events/claim'){
+     if(!store)return json(res,503,{error:'Account and Ranked features need a PostgreSQL database. Add DATABASE_URL in your Render environment settings.'});
+     const ip=clientIp(req);
+     if(path==='/api/auth/register'){
+      if(!limits.hit('register:'+ip,AUTH_LIMITS.registerPerIp,AUTH_LIMITS.registerWindowMs))return json(res,429,{error:'Too many new accounts from this network. Please try again later.'});
+      return json(res,201,await store.register(b.username,b.password));
+     }
+     if(path==='/api/auth/login'){
+      // Count failed sign-ins per username from each address, and per address overall. Keying the
+      // username count on the address too means a stranger's wrong guesses can't lock the real owner out.
+      const user='login-user:'+String(b.username||'').trim().toLowerCase().slice(0,40)+'@'+ip,addr='login-ip:'+ip;
+      if(limits.blocked(user,AUTH_LIMITS.loginPerUser)||limits.blocked(addr,AUTH_LIMITS.loginPerIp))return json(res,429,{error:'Too many sign-in attempts. Please wait 15 minutes and try again.'});
+      try{const result=await store.login(b.username,b.password);limits.clear(user);return json(res,200,result)}
+      catch(error){if(error instanceof GameError){limits.hit(user,AUTH_LIMITS.loginPerUser,AUTH_LIMITS.loginWindowMs);limits.hit(addr,AUTH_LIMITS.loginPerIp,AUTH_LIMITS.loginWindowMs)}throw error}
+     }
+     const account=await store.session(b.authToken);
+     if(path==='/api/auth/logout'){if(account)await store.logout(b.authToken);return json(res,200,{ok:true})}
      if(!account)return json(res,401,{error:'Please sign in again to access your club.'});
-     if(path==='/api/auth/me')return json(res,200,{user:{username:account.username},profile:await database.getProfile(account)});
-     if(path==='/api/profile/squad')return json(res,200,{profile:await database.setSquad(account,b.squad)});
-     if(path==='/api/rewards/spin')return json(res,200,await database.claimSpin(account));
-     if(path==='/api/rewards/open-pack')return json(res,200,await database.openPack(account));
-     if(path==='/api/leaderboard')return json(res,200,{leaderboard:await database.leaderboard()});
+     if(path==='/api/auth/me')return json(res,200,{user:{username:account.username},profile:await store.getProfile(account)});
+     if(path==='/api/profile/squad')return json(res,200,{profile:await store.setSquad(account,b.squad)});
+     if(path==='/api/rewards/spin')return json(res,200,await store.claimSpin(account));
+     if(path==='/api/rewards/open-pack')return json(res,200,await store.openPack(account));
+     if(path==='/api/leaderboard')return json(res,200,{leaderboard:await store.leaderboard()});
+     if(path==='/api/shop')return json(res,200,await store.shop(account));
+     if(path==='/api/shop/buy-pack')return json(res,200,await store.buyPack(account,String(b.pack||'')));
+     if(path==='/api/shop/buy-card')return json(res,200,await store.buyCard(account,String(b.card||'')));
+     if(path==='/api/events')return json(res,200,await store.weekly(account));
+     if(path==='/api/events/claim')return json(res,200,await store.claimWeekly(account,String(b.id||'')));
+     if(path==='/api/shop/train')return json(res,200,await store.trainCard(account,String(b.card||'')));
+     return json(res,404,{error:'Unknown action.'});
     }
     if(path==='/api/create'){
-     const ip=req.socket.remoteAddress,now=Date.now();let limit=limits.get(ip);
-     if(!limit||now-limit.start>60000){limit={start:now,count:0};limits.set(ip,limit)}
-     if(++limit.count>30||rooms.size>=1000)return json(res,429,{error:'Room limit reached. Try again shortly.'});
+     if(!limits.hit('create:'+clientIp(req),30,60000)||rooms.size>=1000)return json(res,429,{error:'Room limit reached. Try again shortly.'});
      let rankAccount=null,rankProfile=null,mode=b.mode||'full',squad=b.squad;
      if(mode==='ranked'){
-      if(!database)return json(res,503,{error:'Ranked requires a configured PostgreSQL database. Add DATABASE_URL in Render settings.'});
-      rankAccount=await database.session(b.authToken);
+      if(!store)return json(res,503,{error:'Ranked requires a configured PostgreSQL database. Add DATABASE_URL in Render settings.'});
+      rankAccount=await store.session(b.authToken);
       if(!rankAccount)return json(res,401,{error:'Sign in before starting Ranked.'});
-      rankProfile=await database.getProfile(rankAccount);
+      rankProfile=await store.getProfile(rankAccount);
       if(!dbInternals.validSquad(squad,rankProfile.owned,db.cards))return json(res,400,{error:'Your Ranked squad must use only cards in your collection: 3 forwards, 3 midfielders, 4 defenders and 2 goalkeepers.'});
       b.name=rankAccount.username;
      }
-     const r=newRoom(b.name,b.practice===true,mode,{squad,difficulty:b.difficulty});
+     // Trained cards (mastery level 4, 7 and 10) play with +1, +2 or +3 on every attribute in Ranked.
+     const boosts=rankProfile?Object.fromEntries(Object.entries(rankProfile.mastery||{}).map(([id,m])=>[id,trainingBoost(m.level||1)]).filter(([,b])=>b>0)):undefined;
+     const r=newRoom(b.name,b.practice===true,mode,{squad,difficulty:b.difficulty,boosts});
      if(rankAccount){r.rankAccount={...rankAccount,player:0};r.players[0].accountId=rankAccount.id;r.rankProfile=rankProfile}
      while(rooms.has(r.code))r.code=randomBytes(3).toString('hex').toUpperCase();rooms.set(r.code,r);runBot(r);
      return json(res,200,{code:r.code,token:r.players[0].token,state:snapshot(r,0)});
@@ -288,10 +373,10 @@ export function createApp(){
      const p=player(b.name);p.cards=r.reserve;r.players[1]=p;if(r.mode==='penalties')startShootout(r);else r.stage='playing';r.lastSeen=Date.now();return json(res,200,{code:r.code,token:p.token,state:snapshot(r,1)});
     }
     const idx=r.players.findIndex(p=>p&&!p.bot&&p.token===b.token);if(idx<0)return json(res,403,{error:'Invalid room session.'});r.lastSeen=Date.now();
-    if(path==='/api/state'){await persistRankedResult(r);return json(res,200,snapshot(r,idx))}
+    if(path==='/api/state'){persistInBackground(r,store);return json(res,200,snapshot(r,idx))}
     if(path==='/api/leave'){
      if(r.stage==='lobby'){rooms.delete(r.code);return json(res,200,{ok:true})}
-     forfeit(r,idx);await persistRankedResult(r);return json(res,200,snapshot(r,idx));
+     forfeit(r,idx);persistInBackground(r,store);return json(res,200,snapshot(r,idx));
     }
     if(b.match!==r.match||b.turn!==r.turn)return json(res,409,{error:'The match moved on. Your screen is refreshing.'});
     if(path==='/api/play')select(r,idx,b);
@@ -302,26 +387,36 @@ export function createApp(){
      // regulation or opened penalties, rather than showing a misleading error.
      if(r.phase!=='result'){
       if(r.turn===r.turnLimit&&['ended','shootout'].includes(r.stage))return json(res,200,snapshot(r,idx));
-      throw Error('No result to continue from.');
+      throw new GameError('No result to continue from.');
      }
      r.players[idx].ready=true;if(r.players.every(p=>p.ready))advance(r);
     }else if(path==='/api/penalty'){
-     if(b.kick!==r.shootout?.history.length+1)throw Error('That penalty has ended.');penalty(r,idx,b);
+     if(b.kick!==r.shootout?.history.length+1)throw new GameError('That penalty has ended.');penalty(r,idx,b);
     }else if(path==='/api/penalty-next'){
-     if(b.kick!==r.shootout?.history.length)throw Error('That penalty result has ended.');nextPenalty(r,idx);
+     if(b.kick!==r.shootout?.history.length)throw new GameError('That penalty result has ended.');nextPenalty(r,idx);
     }else if(path==='/api/rematch'){
-     if(r.stage!=='ended')throw Error('Finish the match first.');if(r.forfeit!==null)throw Error('Your opponent left this room. Start a new match.');r.players[idx].rematch=true;r.players.filter(p=>p.bot).forEach(p=>p.rematch=true);
+     if(r.stage!=='ended')throw new GameError('Finish the match first.');if(r.forfeit!==null)throw new GameError('Your opponent left this room. Start a new match.');r.players[idx].rematch=true;r.players.filter(p=>p.bot).forEach(p=>p.rematch=true);
      if(r.players.every(p=>p.rematch)){
       const squads=draft();r.match=token();r.rankReward=null;r.rankResultPromise=null;r.first=1-r.first;r.turn=0;r.stage='playing';r.phase='select';r.history=[];r.last=null;r.winner=null;r.shootout=null;r.forfeit=null;
       r.players=r.players.map((p,i)=>({...player(p.name,p.bot),...(p.accountId?{accountId:p.accountId}:{}),token:p.token,cards:r.mode==='ranked'&&i===0?p.cards:squads[i]}));
       if(r.mode==='penalties')startShootout(r);
      }
     }else return json(res,404,{error:'Unknown action.'});
-    runBot(r);await persistRankedResult(r);return json(res,200,snapshot(r,idx));
+    runBot(r);persistInBackground(r,store);return json(res,200,snapshot(r,idx));
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Method not allowed.'});
-   const file=path==='/'?'index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','deal.js','styles.css'].includes(file))return json(res,404,{error:'Not found.'});
+   const file=path==='/'?'index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','deal.js','economy.js','walkout.js','sound.js','stats.js','prefs.js','styles.css'].includes(file))return json(res,404,{error:'Not found.'});
    const bytes=await readFile(join(root,'public',file));res.writeHead(200,{'Content-Type':file.endsWith('.webp')?'image/webp':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':photo?'public, max-age=86400':'no-cache'});res.end(req.method==='HEAD'?undefined:bytes);
-  }catch(e){if(!res.headersSent)json(res,400,{error:e instanceof SyntaxError?'Invalid JSON.':e.message});else res.end()}
+  }catch(e){
+   // Only messages written for players are sent back. Anything unexpected is
+   // logged here with a short reference the player can quote.
+   if(res.headersSent)return res.end();
+   if(e instanceof GameError)return json(res,e.status||400,{error:e.message});
+   if(e instanceof SyntaxError)return json(res,400,{error:'Invalid JSON.'});
+   if(e?.code==='ENOENT')return json(res,404,{error:'Not found.'});
+   const ref=randomBytes(4).toString('hex');
+   console.error(`[${ref}] ${req.method} ${req.url}`,e);
+   json(res,500,{error:`Something went wrong on our side. Please try again. (Ref ${ref})`});
+  }
  });server.on('close',()=>clearInterval(cleanup));return server;
 }

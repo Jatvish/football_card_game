@@ -10,7 +10,11 @@ export function alreadyDealt(match) { return seen().includes(match); }
 function markDealt(match) {
   try { sessionStorage.setItem(SEEN_KEY, JSON.stringify([...seen().slice(-20), match])); } catch {}
 }
-export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+import {play} from './sound.js';
+import {reducedMotion} from './prefs.js';
+export {reducedMotion};
+// Escape skips the deal or the intro, like the Skip button.
+const onEscape = finish => { const h = e => { if (e.key === 'Escape') finish(); }; document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h); };
 
 const text = (tag, className, value) => {
   const el = document.createElement(tag);
@@ -53,11 +57,14 @@ export function playDeal({match, you, rival, penalties = false}) {
     const finish = () => {
       if (finished) return;
       finished = true;
+      offEsc();
       timers.forEach(clearTimeout);
       overlay.classList.add('leaving');
       setTimeout(() => { overlay.remove(); resolve(); }, 260);
     };
     skip.addEventListener('click', finish);
+    const offEsc = onEscape(finish);
+    timers.push(setTimeout(() => skip.focus({preventScroll: true}), 50));
     overlay.addEventListener('click', event => { if (event.target === overlay) finish(); });
     requestAnimationFrame(() => overlay.classList.add('shuffling'));
     timers.push(setTimeout(() => {
@@ -65,7 +72,37 @@ export function playDeal({match, you, rival, penalties = false}) {
       overlay.classList.add('dealing');
       caption.textContent = penalties ? 'Dealing penalty takers and keepers…' : 'Dealing 12 cards to each manager…';
     }, 1350));
+    for (let i = 0; i < 8; i++) timers.push(setTimeout(() => play('deal'), 1400 + i * 130));
     timers.push(setTimeout(() => { caption.textContent = 'Kick-off!'; }, 2550));
     timers.push(setTimeout(finish, 3000));
+  });
+}
+
+// Kick-off card after the deal: both managers, their squad strength and who attacks first.
+export function playIntro({you, rival, youOvr, rivalOvr, firstName, mode}) {
+  if (reducedMotion()) return Promise.resolve();
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.className = 'intro-overlay';
+    overlay.setAttribute('role', 'status');
+    const side = (name, ovr, cls) => {
+      const box = text('div', 'intro-side ' + cls, '');
+      const badge = text('span', 'crest crest-' + (cls === 'home' ? 0 : 1), '');
+      badge.append(text('b', '', String(name || '?').split(/[\s_-]+/).filter(Boolean).map(x => x[0]).slice(0, 2).join('').toUpperCase() || '?'));
+      box.append(badge, text('strong', '', name || 'Rival'), text('small', '', ovr ? `SQUAD ${ovr.toFixed(1)} OVR` : ''));
+      return box;
+    };
+    const vs = text('div', 'intro-vs', 'VS');
+    const row = text('div', 'intro-row', '');
+    row.append(side(you, youOvr, 'home'), vs, side(rival, rivalOvr, 'away'));
+    const label = mode === 'penalties' ? 'PENALTY SHOOTOUT' : mode === 'ranked' ? 'RANKED MATCH' : mode === 'quick' ? 'QUICK MATCH' : 'TACTICAL MATCH';
+    overlay.append(text('p', 'intro-mode', label), row, text('p', 'intro-toss', firstName ? `${firstName} won the coin toss and goes first` : ''));
+    document.body.append(overlay);
+    let done = false;
+    let offEsc = () => {};
+    const finish = () => { if (done) return; done = true; offEsc(); overlay.classList.add('leaving'); setTimeout(() => { overlay.remove(); resolve(); }, 250); };
+    overlay.addEventListener('click', finish);
+    offEsc = onEscape(finish);
+    setTimeout(finish, 2100);
   });
 }

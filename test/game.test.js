@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {db,draft,newRoom,player,select,mark,advance,penalty,nextPenalty,startShootout,snapshot,runBot,createApp,database,persistRankedResult,forfeit,rankedRatingDelta} from '../game-server.js';
+import {db,draft,newRoom,player,select,mark,advance,penalty,nextPenalty,startShootout,snapshot,runBot,createApp,database,persistRankedResult,forfeit,rankedRatingDelta,clientIp,createLimiter,AUTH_LIMITS,boosted} from '../game-server.js';
 import {dbInternals} from '../database.js';
 import {attack,defense,evaluate,roleScore,lineups,requiredCards,validateLineup,penaltyChance,BALANCE,abilityOutlook} from '../public/engine.js';
 const card=id=>structuredClone(db.cards.find(c=>c.id===id));
@@ -420,6 +420,101 @@ test('UI assets: the deal animation module is served and the page avoids inline 
   const html=await (await fetch(base+'/')).text();
   for(const id of ['inviteBanner','inviteName','inviteJoin','rankedExtras','rankedStakes'])assert.match(html,new RegExp(`id="${id}"`));
   // The Content-Security-Policy blocks inline style attributes, so templates must use classes.
-  for(const file of ['app.js','replay.js','deal.js','index.html'])assert.doesNotMatch(await (await fetch(base+'/'+file)).text(),/style="/,file);
+  for(const file of ['app.js','replay.js','deal.js','economy.js','walkout.js','index.html'])assert.doesNotMatch(await (await fetch(base+'/'+file)).text(),/style="/,file);
  }finally{await new Promise(resolve=>server.close(resolve))}
+});
+
+async function withApp(options,fn){
+ const server=createApp(options);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ const post=async(route,b,headers={})=>{const response=await fetch(base+'/api/'+route,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(b)});return {status:response.status,body:await response.json()}};
+ try{await fn(post,base)}finally{await new Promise(resolve=>server.close(resolve))}
+}
+test('client address: the proxy header is used only when configured and the request comes from a private proxy',()=>{
+ const req=(peer,headers={})=>({socket:{remoteAddress:peer},headers});
+ assert.equal(clientIp(req('10.1.2.3',{'true-client-ip':'203.0.113.9'}),{}),'10.1.2.3','ignored unless configured');
+ assert.equal(clientIp(req('10.1.2.3',{'true-client-ip':'203.0.113.9'}),{CLIENT_IP_HEADER:'True-Client-IP'}),'203.0.113.9');
+ assert.equal(clientIp(req('198.51.100.7',{'true-client-ip':'203.0.113.9'}),{CLIENT_IP_HEADER:'true-client-ip'}),'198.51.100.7','a direct public caller cannot spoof it');
+ assert.equal(clientIp(req('10.1.2.3',{'true-client-ip':'<script>'}),{CLIENT_IP_HEADER:'true-client-ip'}),'10.1.2.3','junk values fall back to the peer');
+ assert.equal(clientIp(req('::ffff:10.0.0.4',{'true-client-ip':'2001:db8::1'}),{CLIENT_IP_HEADER:'true-client-ip'}),'2001:db8::1');
+});
+test('rate limiter counts per key within its window',()=>{
+ const l=createLimiter();for(let i=0;i<3;i++)assert.equal(l.hit('a',3,1000,0),true);
+ assert.equal(l.hit('a',3,1000,10),false);assert.equal(l.blocked('a',3,20),true);assert.equal(l.hit('b',3,1000,20),true);
+ assert.equal(l.blocked('a',3,2000),false,'window expired');l.sweep(5000);assert.equal(l.size(),0);
+});
+test('failed sign-ins are throttled per username, and a success resets the count',async()=>{
+ let calls=0;const store={login:async(username,password)=>{calls++;if(password!=='right-password-1')throw new (await import('../public/engine.js')).GameError('Username or password is incorrect.');return {token:'t',user:{username},profile:{}}}};
+ await withApp({database:store},async post=>{
+  for(let i=0;i<AUTH_LIMITS.loginPerUser;i++)assert.equal((await post('auth/login',{username:'Coach',password:'wrong'})).status,400);
+  const blocked=await post('auth/login',{username:'coach',password:'right-password-1'});
+  assert.equal(blocked.status,429);assert.match(blocked.body.error,/Too many sign-in attempts/);
+  assert.equal(calls,AUTH_LIMITS.loginPerUser,'a blocked attempt never reaches the password check');
+  assert.equal((await post('auth/login',{username:'other',password:'right-password-1'})).status,200,'other accounts are unaffected');
+ });
+ await withApp({database:store},async post=>{
+  for(let i=0;i<AUTH_LIMITS.loginPerUser-1;i++)await post('auth/login',{username:'reset',password:'wrong'});
+  assert.equal((await post('auth/login',{username:'reset',password:'right-password-1'})).status,200);
+  for(let i=0;i<AUTH_LIMITS.loginPerUser-1;i++)assert.equal((await post('auth/login',{username:'reset',password:'wrong'})).status,400,'count restarted after success');
+ });
+});
+test('unexpected server errors are hidden from players and logged with a reference',async()=>{
+ const store={login:async()=>{throw Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:5432 password=hunter2'),{code:'ECONNREFUSED'})},session:async()=>null};
+ const logged=[];const original=console.error;console.error=(...args)=>logged.push(args.join(' '));
+ try{
+  await withApp({database:store},async post=>{
+   const r=await post('auth/login',{username:'coach',password:'whatever-123'});
+   assert.equal(r.status,500);assert.doesNotMatch(r.body.error,/ECONNREFUSED|hunter2|5432/);assert.match(r.body.error,/Something went wrong on our side.*Ref [0-9a-f]{8}/);
+   const ref=r.body.error.match(/Ref ([0-9a-f]{8})/)[1];assert.ok(logged.some(line=>line.includes(ref)&&line.includes('ECONNREFUSED')),'details stay in the server log');
+   const friendly=await post('create',{mode:'nonsense'});assert.equal(friendly.status,400);assert.equal(friendly.body.error,'Choose a valid game mode.');
+   const badOrigin=await post('create',{},{Origin:'null'});assert.equal(badOrigin.status,403);
+  });
+ }finally{console.error=original}
+});
+test('a stuck database cannot freeze the end-of-match screen',async()=>{
+ const ids=dbInternals.starterCardIds(db.cards);let calls=0;
+ const store={session:async()=>({id:9,username:'manager'}),getProfile:async()=>({owned:ids,squad:ids}),recordRankedResult:()=>{calls++;return new Promise(()=>{})}};
+ await withApp({database:store},async post=>{
+  const created=await post('create',{mode:'ranked',practice:true,squad:ids,authToken:'x'.repeat(40)});assert.equal(created.status,200);
+  const {code,token}=created.body;
+  const left=await post('leave',{code,token});assert.equal(left.status,200);assert.equal(left.body.stage,'ended');
+  const started=Date.now(),state=await post('state',{code,token});
+  assert.equal(state.status,200);assert.equal(state.body.stage,'ended');assert.ok(Date.now()-started<2000);assert.equal(calls,1,'the save is attempted once and not stacked');
+ });
+});
+test('database TLS always verifies the server certificate',()=>{
+ const p=dbInternals.poolConnection;
+ const neon=p('postgresql://u:p@ep-x-pooler.ap-southeast-1.aws.neon.tech/db?sslmode=require&channel_binding=require',{});
+ assert.deepEqual(neon.ssl,{rejectUnauthorized:true});assert.doesNotMatch(neon.connectionString,/sslmode/,'sslmode is removed so it cannot override the TLS settings');
+ assert.deepEqual(p('postgresql://u:p@db.example.com/db?sslmode=verify-full',{}).ssl,{rejectUnauthorized:true});
+ assert.equal(p('postgresql://u:p@localhost/db',{}).ssl,undefined,'local databases without sslmode keep plain connections');
+ assert.equal(p('postgresql://u:p@localhost/db?sslmode=disable',{}).ssl,false);
+ assert.equal(p('postgresql://u:p@localhost/db?sslmode=prefer',{}).ssl,undefined,'prefer does not force TLS on a plain local server');
+ assert.deepEqual(p('postgresql://u:p@db.example.com/db',{PG_CA_CERT:'-----BEGIN CERTIFICATE-----\\nabc'}).ssl,{rejectUnauthorized:true,ca:'-----BEGIN CERTIFICATE-----\nabc'});
+});
+
+test('trained Ranked cards play with their boosted attributes',()=>{
+ const ids=dbInternals.starterCardIds(db.cards),target=ids.find(id=>db.cards.find(c=>c.id===id).category==='F');
+ const r=newRoom('Ranked',true,'ranked',{squad:ids,boosts:{[target]:2}});r.players[1].bot=false;r.first=0;
+ const mine=r.players[0].cards.find(c=>c.id===target),base=db.cards.find(c=>c.id===target);
+ assert.equal(mine.trained,2);for(const [k,v] of Object.entries(base.stats))assert.equal(mine.stats[k],Math.min(99,v+2));
+ assert.equal(base.stats.finishing,db.cards.find(c=>c.id===target).stats.finishing,'the shared card list is unchanged');
+ const attackIds=lineups(r.players[0],'attack').find(cs=>cs[0].id===target).map(c=>c.id);
+ const defIds=lineups(r.players[1],'defense')[0].map(c=>c.id);
+ select(r,0,{ids:attackIds});select(r,1,{ids:defIds});mark(r,1,[0,1]);
+ assert.equal(r.last.attackCards[0].stats.finishing,Math.min(99,base.stats.finishing+2),'evaluation used the trained copy');
+ assert.equal(boosted(base,0),base);
+});
+
+test('a Ranked save that fails is retried from a queue even after the room moves on',async()=>{
+ const {retryPendingSaves,pendingSaveCount}=await import('../game-server.js');
+ const ids=dbInternals.starterCardIds(db.cards),saved=[];let fail=true;
+ const store={recordRankedResult:async(account,match)=>{if(fail)throw new Error('database is down');saved.push(match);return {profile:{},reward:{match}}}};
+ const r=newRoom('Ranked',true,'ranked',{squad:ids});r.rankAccount={id:7,username:'m',player:0};r.players[0].accountId=7;
+ forfeit(r,0);const match=r.match;
+ await assert.rejects(persistRankedResult(r,store),/database is down/);
+ assert.equal(pendingSaveCount(),1);
+ r.match='next-match';r.rankResultPromise=null;// a rematch moves the room on
+ fail=false;await retryPendingSaves();
+ assert.deepEqual(saved,[match]);assert.equal(pendingSaveCount(),0);
 });
