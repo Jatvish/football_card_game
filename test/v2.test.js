@@ -33,18 +33,18 @@ test('a penalty to the wrong corner always scores', () => {
   const [A, D] = draft(), t = A.find(c => c.category === 'F'), k = D.find(c => c.category === 'G');
   assert.equal(penalty(t, k, 'left', 'right').goal, true);
 });
-test('a full Updated match against the bot runs to full time, with rested cards and penalties when level', () => {
+test('a full Updated match against the bot runs to full time, with rested cards and penalties when level', async () => {
   for (let run = 0; run < 25; run++) {
     const v2 = createV2({db, draft});
-    let s = v2.handle('/api/v2/create', {name: 'Me', practice: true}); const code = s.code, token = s.token; s = s.state;
+    let s = await v2.handle('/api/v2/create', {name: 'Me', practice: true}); const code = s.code, token = s.token; s = s.state;
     let guard = 0;
     while (s.stage !== 'ended' && guard++ < 200) {
       if (s.phase === 'pick') {
         const att = s.attacker === s.you;
-        if (att) { for (const id of s.rested.atk) assert.ok(!s.hand.attackers.includes(id), 'rested cards are not in the hand'); s = v2.handle('/api/v2/play', {code, token, shooter: s.hand.attackers[0], helper: s.hand.attackers[1], lane: 'left'}); }
-        else s = v2.handle('/api/v2/play', {code, token, defender: s.hand.defenders[0], keeper: s.hand.keepers[0], lane: LANES[guard % 3]});
-      } else if (s.phase === 'pen') s = v2.handle('/api/v2/kick', {code, token, lane: LANES[guard % 3]});
-      else s = v2.handle('/api/v2/next', {code, token});
+        if (att) { for (const id of s.rested.atk) assert.ok(!s.hand.attackers.includes(id), 'rested cards are not in the hand'); s = await v2.handle('/api/v2/play', {code, token, shooter: s.hand.attackers[0], helper: s.hand.attackers[1], lane: 'left'}); }
+        else s = await v2.handle('/api/v2/play', {code, token, defender: s.hand.defenders[0], keeper: s.hand.keepers[0], lane: LANES[guard % 3]});
+      } else if (s.phase === 'pen') s = await v2.handle('/api/v2/kick', {code, token, lane: LANES[guard % 3]});
+      else s = await v2.handle('/api/v2/next', {code, token});
     }
     assert.equal(s.stage, 'ended'); assert.equal(s.history.length, RULES.turns);
     const [a, b] = s.players.map(p => p.score);
@@ -52,12 +52,30 @@ test('a full Updated match against the bot runs to full time, with rested cards 
     else assert.equal(s.winner, a > b ? 0 : 1);
   }
 });
-test('Updated rooms refuse bad picks and unknown players', () => {
-  const v2 = createV2({db, draft}), r = v2.handle('/api/v2/create', {name: 'Me', practice: false});
-  assert.throws(() => v2.handle('/api/v2/state', {code: r.code, token: 'nope'}), /not in this room/);
-  const j = v2.handle('/api/v2/join', {code: r.code, name: 'Friend'});
-  const s = v2.handle('/api/v2/state', {code: r.code, token: r.token}), att = s.attacker === s.you;
-  assert.throws(() => v2.handle('/api/v2/play', {code: r.code, token: r.token, ...(att ? {shooter: 'X', helper: 'Y'} : {defender: 'X', keeper: 'Y'}), lane: 'left'}), /Pick/);
-  assert.throws(() => v2.handle('/api/v2/join', {code: r.code, name: 'Third'}), /full/);
+test('Updated rooms refuse bad picks and unknown players', async () => {
+  const v2 = createV2({db, draft}), r = await v2.handle('/api/v2/create', {name: 'Me', practice: false});
+  await assert.rejects(async () => await v2.handle('/api/v2/state', {code: r.code, token: 'nope'}), /not in this room/);
+  const j = await v2.handle('/api/v2/join', {code: r.code, name: 'Friend'});
+  const s = await v2.handle('/api/v2/state', {code: r.code, token: r.token}), att = s.attacker === s.you;
+  await assert.rejects(async () => await v2.handle('/api/v2/play', {code: r.code, token: r.token, ...(att ? {shooter: 'X', helper: 'Y'} : {defender: 'X', keeper: 'Y'}), lane: 'left'}), /Pick/);
+  await assert.rejects(async () => await v2.handle('/api/v2/join', {code: r.code, name: 'Third'}), /full/);
   assert.ok(j.token);
+});
+test('Updated Ranked plays the saved squad, adds training to boosts and saves the result once', async () => {
+  const {dbInternals} = await import('../database.js');
+  const squad = dbInternals.starterCardIds(db.cards), saved = [];
+  const store = {session: async t => t === 'good' ? {id: 1, username: 'jat'} : null, getProfile: async () => ({squad, owned: squad, mastery: {[squad[0]]: {level: 7}}}),
+    recordRankedResult: async (account, match, perf) => { saved.push({account, match, perf}); return {profile: {coins: 99}, reward: {match, coins: 300, rating: perf.ratingDelta}}; }};
+  const v2 = createV2({db, draft, store, validSquad: dbInternals.validSquad, trainingBoost: l => l >= 7 ? 2 : 0});
+  await assert.rejects(async () => await v2.handle('/api/v2/create', {ranked: true, authToken: 'bad'}), /Sign in/);
+  const c = await v2.handle('/api/v2/create', {ranked: true, authToken: 'good'});
+  assert.deepEqual([...c.state.players[0].squad].sort(), [...squad].sort());
+  const room = v2.rooms.get(c.code), first = room.players[0].squad.find(x => x.id === squad[0]);
+  assert.equal(first.boost, room.players[0].chem.boost[squad[0]] + 2, 'training level 7 adds +2');
+  const s = await v2.handle('/api/v2/leave', {code: c.code, token: c.token});
+  assert.equal(s.stage, 'ended'); await new Promise(r => setTimeout(r, 10));
+  assert.equal(saved.length, 1); assert.equal(saved[0].perf.forfeit, true); assert.equal(saved[0].perf.won, false);
+  const after = await v2.handle('/api/v2/state', {code: c.code, token: c.token});
+  assert.equal(after.ranked.reward.coins, 300);
+  await assert.rejects(async () => await v2.handle('/api/v2/rematch', {code: c.code, token: c.token}), /new match/);
 });

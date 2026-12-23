@@ -7,22 +7,27 @@ import {LANES, RULES, face, resolve, penalty, squadChemistry, botAttack, botDefe
 const token = () => randomBytes(18).toString('base64url');
 const lane = x => { if (!LANES.includes(x)) throw new GameError('Pick left, centre or right.'); return x; };
 
-export function createV2({db, draft}) {
+export function createV2({db, draft, store = null, ratingDelta = won => won ? 16 : -12, validSquad = null, trainingBoost = () => 0}) {
   const rooms = new Map();
   const seat = (name, bot = false) => ({name: String(name || 'Manager').trim().slice(0, 24) || 'Manager', token: token(), bot, score: 0, squad: [], restAtk: [], restDef: [], ready: false, rematch: false});
+  const byId = new Map(db.cards.map(c => [c.id, c]));
   function deal(r) {
     const squads = draft();
+    // Ranked: the manager plays their own saved squad, and trained cards add their training level on top of chemistry.
+    if (r.ranked) squads[0] = r.ranked.squad.map(id => byId.get(id));
     r.players.forEach((p, i) => {
       if (!p) return;
       const chem = squadChemistry(squads[i], db.chemistry);
-      p.squad = squads[i].map(c => ({...c, boost: chem.boost[c.id]}));
+      const train = i === 0 && r.ranked ? r.ranked.train : {};
+      p.squad = squads[i].map(c => ({...c, boost: chem.boost[c.id] + (train[c.id] || 0)}));
+      p.train = train;
       p.chem = chem; p.score = 0; p.restAtk = []; p.restDef = []; p.ready = false; p.rematch = false;
     });
-    Object.assign(r, {match: token(), first: randomInt(2), turn: 0, phase: 'pick', picks: [null, null], last: null, history: [], pens: null, winner: null, forfeit: null});
+    Object.assign(r, {rankReward: null, rankSaving: null, match: token(), first: randomInt(2), turn: 0, phase: 'pick', picks: [null, null], last: null, history: [], pens: null, winner: null, forfeit: null});
   }
-  function create(name, practice) {
+  function create(name, practice, ranked = null) {
     let code; do code = randomBytes(3).toString('hex').toUpperCase(); while (rooms.has(code));
-    const r = {code, stage: practice ? 'playing' : 'lobby', players: [seat(name), practice ? seat('Coach AI', true) : null], lastSeen: Date.now()};
+    const r = {code, ranked, stage: practice ? 'playing' : 'lobby', players: [seat(name), practice ? seat(ranked ? 'Ranked Coach' : 'Coach AI', true) : null], lastSeen: Date.now()};
     rooms.set(code, r); deal(r); bot(r); return r;
   }
   const attacker = r => (r.first + r.turn) % 2;
@@ -87,7 +92,31 @@ export function createV2({db, draft}) {
     k.history.push({number: k.kick + 1, shooter: s, taker: t.name, keeper: g.name, aim: k.picks[s], dive: k.picks[1 - s], goal: out.goal});
     k.kick++; k.picks = [null, null]; r.phase = 'pen-result'; r.players.forEach(p => p.ready = !!p.bot);
   }
-  function end(r, w) { r.stage = 'ended'; r.phase = 'ended'; r.winner = w; }
+  function end(r, w) { r.stage = 'ended'; r.phase = 'ended'; r.winner = w; if (r.ranked) saveRanked(r); }
+  // What a finished Ranked match earns: the same profile, rating, coins and missions as the Old game.
+  function performance(r) {
+    const me = 0, mastery = new Map(), row = id => { if (!mastery.has(id)) mastery.set(id, {cardId: id, xp: 0, appearances: 0, goals: 0, defensiveStops: 0}); return mastery.get(id); };
+    let goals = 0, midfielderGoals = 0, defensiveStops = 0; const scorers = new Map();
+    for (const h of r.history) {
+      if (h.attacker === me) {
+        for (const id of [h.plays.attack.shooter, h.plays.attack.helper]) { const m = row(id); m.appearances++; m.xp += 10; }
+        if (h.goal) { goals++; const m = row(h.plays.attack.shooter); m.goals++; m.xp += 25; scorers.set(h.plays.attack.shooter, (scorers.get(h.plays.attack.shooter) || 0) + 1); if (byId.get(h.plays.attack.shooter).category === 'M') midfielderGoals++; }
+      } else {
+        for (const id of [h.plays.defense.defender, h.plays.defense.keeper]) { const m = row(id); m.appearances++; m.xp += 10; }
+        if (!h.goal) { defensiveStops++; for (const id of [h.plays.defense.defender, h.plays.defense.keeper]) { const m = row(id); m.defensiveStops++; m.xp += 15; } }
+      }
+    }
+    const won = r.winner === me, forfeit = r.forfeit === me;
+    const mvp = [...scorers].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    return {won, forfeit, difficulty: 'pro', ratingDelta: ratingDelta(won), scoreFor: r.players[0].score, scoreAgainst: r.players[1].score, goals, midfielderGoals, defensiveStops, mvpCardId: mvp, cardMastery: [...mastery.values()]};
+  }
+  function saveRanked(r) {
+    if (!store || r.rankSaving) return;
+    const match = r.match;
+    r.rankSaving = store.recordRankedResult(r.ranked.account, 'v2:' + match, performance(r))
+      .then(x => { if (r.match === match) { r.rankReward = x.reward; r.rankProfile = x.profile; } })
+      .catch(e => { console.error('Could not save Updated Ranked result', match, e.message); if (r.match === match) r.rankSaving = null; });
+  }
   function bot(r) {
     const bi = r.players.findIndex(p => p?.bot); if (bi < 0 || r.stage !== 'playing') return;
     if (r.phase === 'pick' && !r.picks[bi]) {
@@ -102,6 +131,7 @@ export function createV2({db, draft}) {
     return {code: r.code, match: r.match, stage: r.stage, phase: r.phase, you: i, turn: r.turn, turns: RULES.turns, attacker: attacker(r), first: r.first,
       players: [pub(r.players[0]), pub(r.players[1])], hand: r.stage === 'playing' && r.phase === 'pick' ? Object.fromEntries(Object.entries(hand(r, i)).map(([k, v]) => [k, v.map(c => c.id)])) : null,
       rested: {atk: me.restAtk, def: me.restDef}, submitted: !!(r.phase === 'pen' ? r.pens?.picks[i] : r.picks[i]), opponentSubmitted: !!(op && (r.phase === 'pen' ? r.pens?.picks[1 - i] : r.picks[1 - i])),
+      ranked: r.ranked ? {reward: r.rankReward, profile: r.rankProfile || null, saving: !!r.rankSaving && !r.rankReward} : null,
       last: r.last, history: r.history, pens: r.pens && {kick: r.pens.kick, scores: r.pens.scores, history: r.pens.history, shooter: shooterSide(r)}, winner: r.winner, forfeit: r.forfeit};
   }
   function find(b) {
@@ -110,8 +140,20 @@ export function createV2({db, draft}) {
     r.lastSeen = Date.now(); return [r, i];
   }
   // Route one /api/v2/ request. Returns the reply body; throws GameError for player mistakes.
-  function handle(path, b) {
-    if (path === '/api/v2/create') { if (rooms.size >= 1000) throw new GameError('Room limit reached. Try again shortly.', 429); const r = create(b.name, b.practice === true); return {code: r.code, token: r.players[0].token, state: view(r, 0)}; }
+  async function handle(path, b) {
+    if (path === '/api/v2/create') {
+      if (rooms.size >= 1000) throw new GameError('Room limit reached. Try again shortly.', 429);
+      let ranked = null, name = b.name;
+      if (b.ranked === true) {
+        if (!store) throw new GameError('Ranked needs the database. Add DATABASE_URL in your Render settings.', 503);
+        const account = await store.session(b.authToken); if (!account) throw new GameError('Sign in to play Ranked.', 401);
+        const profile = await store.getProfile(account);
+        if (validSquad && !validSquad(profile.squad, profile.owned, db.cards)) throw new GameError('Save a squad of 3 forwards, 3 midfielders, 4 defenders and 2 keepers from your club first.');
+        const train = Object.fromEntries(Object.entries(profile.mastery || {}).map(([id, m]) => [id, trainingBoost(m.level || 1)]).filter(([, v]) => v > 0));
+        ranked = {account, squad: profile.squad, train}; name = account.username;
+      }
+      const r = create(name, b.practice === true || !!ranked, ranked); return {code: r.code, token: r.players[0].token, state: view(r, 0)};
+    }
     if (path === '/api/v2/join') {
       const r = rooms.get(String(b.code || '').toUpperCase()); if (!r) throw new GameError('That room does not exist.', 404);
       if (r.players[1]) throw new GameError('That room is full.');
@@ -125,7 +167,7 @@ export function createV2({db, draft}) {
     else if (path === '/api/v2/kick') kick(r, i, b);
     else if (path === '/api/v2/leave') { if (r.stage !== 'ended') { r.forfeit = i; end(r, 1 - i); } }
     else if (path === '/api/v2/rematch') {
-      if (r.stage !== 'ended' || r.forfeit !== null) throw new GameError('Start a new match instead.');
+      if (r.stage !== 'ended' || r.forfeit !== null || r.ranked) throw new GameError('Start a new match instead.');
       r.players[i].rematch = true; r.players.forEach(p => { if (p.bot) p.rematch = true; });
       if (r.players.every(p => p.rematch)) { deal(r); r.stage = 'playing'; }
     } else throw new GameError('Unknown action.', 404);

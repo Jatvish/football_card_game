@@ -319,7 +319,7 @@ export const AUTH_LIMITS={loginPerUser:8,loginPerIp:30,loginWindowMs:15*60000,re
 
 export function createApp(options={}){
  const store=options.database===undefined?database:options.database;
- const rooms=new Map(),limits=createLimiter(),v2=createV2({db,draft});
+ const rooms=new Map(),limits=createLimiter(),v2=createV2({db,draft,store,ratingDelta:won=>rankedRatingDelta('pro',won),validSquad:dbInternals.validSquad,trainingBoost});
  const cleanup=setInterval(()=>{for(const [c,r] of rooms)if(Date.now()-r.lastSeen>7200000){
    // An abandoned Ranked match counts as a loss instead of vanishing.
    if(r.mode==='ranked'&&r.rankAccount&&forfeit(r,r.rankAccount.player))persistInBackground(r,store);
@@ -347,7 +347,7 @@ export function createApp(options={}){
     if(req.headers.origin){let host=null;try{host=new URL(req.headers.origin).host}catch{}if(host!==req.headers.host)return json(res,403,{error:'Cross-origin request rejected.'})}
     const b=await body(req);
     // The Updated game (toggle at the top of the page) has its own rooms and rules.
-    if(path.startsWith('/api/v2/')){if(path==='/api/v2/create'&&!limits.hit('create:'+clientIp(req),30,60000))return json(res,429,{error:'Room limit reached. Try again shortly.'});return json(res,200,v2.handle(path,b))}
+    if(path.startsWith('/api/v2/')){if(path==='/api/v2/create'&&!limits.hit('create:'+clientIp(req),30,60000))return json(res,429,{error:'Room limit reached. Try again shortly.'});return json(res,200,await v2.handle(path,b))}
     if(path==='/api/auth/register'||path==='/api/auth/login'||path==='/api/auth/me'||path==='/api/auth/logout'||path==='/api/profile/squad'||path==='/api/rewards/spin'||path==='/api/rewards/open-pack'||path==='/api/leaderboard'||path.startsWith('/api/shop')||path==='/api/events'||path==='/api/events/claim'){
      if(!store)return json(res,503,{error:'Account and Ranked features need a PostgreSQL database. Add DATABASE_URL in your Render environment settings.'});
      const ip=clientIp(req);

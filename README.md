@@ -44,6 +44,8 @@ A switch at the top of the page moves between **Old**, the game as it was, and *
 - There are 6 turns, 3 attacks each. If the score is level, penalties use the same lane guess.
 - **Squad chemistry:** every link to a squadmate who shared a club or national team gives that card +1 OVR, up to +3. The squad view draws each link on the pitch and shows the team OVR with and without chemistry.
 
+**Your club in Updated:** sign in with the same account as the Old game (same coins, collection, rating and missions). *My club* shows your Ranked squad on a pitch: tap a player to swap them for one from your collection, with each option sorted by the team OVR it gives you, or tap *Best chemistry* to find the strongest linked squad. *Packs* sells the same packs and daily market, and every card shows how many links it has with your squad. *Play Ranked* uses your saved squad, with training levels added on top of chemistry, and pays the same rating, coins, missions and achievements.
+
 The rules are in `public/v2/rules.js`, the rooms are in `v2-server.js` under `/api/v2/`, and the page is in `public/v2/`. The Old game's files and API are unchanged apart from the switch.
 
 ## Player cards
