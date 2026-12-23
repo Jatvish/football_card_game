@@ -2,12 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {db, draft} from '../game-server.js';
 import {createV2} from '../v2-server.js';
-import {face, resolve, squadChemistry, penalty, RULES, LANES} from '../public/v2/rules.js';
+import {face, duel, squadChemistry, penalty, RULES, SIDES, botPick} from '../public/v2/rules.js';
 
-test('card faces give every card ATK, DEF and a favourite lane', () => {
-  for (const c of db.cards) { const f = face(c); assert.ok(f.atk > 0 && f.atk <= 100 && f.def > 0 && f.def <= 100, c.name); assert.ok(LANES.includes(f.lane)); }
-  assert.equal(face(db.cards.find(c => c.position === 'LW')).lane, 'left');
-  assert.equal(face(db.cards.find(c => c.position === 'RB')).lane, 'right');
+test('card faces give every card ATK and DEF', () => {
+  for (const c of db.cards) { const f = face(c); assert.ok(f.atk > 0 && f.atk <= 100 && f.def > 0 && f.def <= 100, c.name); }
 });
 test('squad chemistry adds +1 per link up to +3 and raises team OVR', () => {
   const barca = db.cards.filter(c => c.connections.some(x => x.team === 'Barcelona')).slice(0, 6);
@@ -16,37 +14,52 @@ test('squad chemistry adds +1 per link up to +3 and raises team OVR', () => {
   assert.ok(Object.values(chem.boost).every(b => b >= 0 && b <= RULES.chemCap));
   assert.ok(chem.boostedOvr > chem.ovr);
 });
-test('guessing the lane makes scoring much harder, and about half of attacks score overall', () => {
-  let g = 0, n = 0, gg = 0, gn = 0, og = 0, on = 0;
-  for (let m = 0; m < 150; m++) {
-    const [A, D] = draft(), ca = squadChemistry(A, db.chemistry), cd = squadChemistry(D, db.chemistry);
-    const at = A.filter(c => 'FM'.includes(c.category)).map(c => ({...c, boost: ca.boost[c.id]})), de = D.filter(c => c.category === 'D').map(c => ({...c, boost: cd.boost[c.id]})), ke = D.filter(c => c.category === 'G').map(c => ({...c, boost: cd.boost[c.id]}));
-    for (const al of LANES) for (const dl of LANES) {
-      const r = resolve({shooter: at[m % 6], helper: at[(m + 1) % 6], lane: al}, {defender: de[m % 4], keeper: ke[m % 2], lane: dl}, db.chemistry);
-      n++; g += r.goal; if (r.guessed) { gn++; gg += r.goal; } else { on++; og += r.goal; }
+test('a duel won with the ball moves it forward, a win in the box scores, and a lost duel turns it over', () => {
+  const [A, D] = draft(), att = A.find(c => c.category === 'F'), def = D.find(c => c.category === 'D'), keeper = D.find(c => c.category === 'G');
+  const weak = {...def, stats: {...def.stats, tackling: 1, marking: 1, awareness: 1, strength: 1, pace: 1}};
+  const strong = {...def, stats: {...def.stats, tackling: 99, marking: 99, awareness: 99, strength: 99, pace: 99}};
+  const fwd = duel({x: 2, side: 0}, {card: att}, {card: weak, keeper}, {chemistry: {}});
+  assert.equal(fwd.won, true); assert.deepEqual(fwd.to, {x: 3, side: 0});
+  const goal = duel({x: 4, side: 0}, {card: att}, {card: weak, keeper}, {chemistry: {}});
+  assert.equal(goal.goal, true); assert.deepEqual(goal.to, {x: RULES.kickoff, side: 1});
+  const lost = duel({x: 1, side: 1}, {card: {...att, stats: {...att.stats, finishing: 1}}}, {card: strong, keeper}, {chemistry: {}});
+  assert.equal(lost.won, false); assert.deepEqual(lost.to, {x: 1, side: 0});
+  assert.ok(goal.defense.parts.some(p => p.label.startsWith('Keeper')), 'the keeper helps in the box');
+});
+test('bot matches score about two or three goals and squad OVR+ helps', () => {
+  let goals = 0, matches = 300;
+  for (let m = 0; m < matches; m++) {
+    const sq = draft().map(s => { const c = squadChemistry(s, db.chemistry); return s.map(x => ({...x, boost: c.boost[x.id]})); });
+    const keeper = i => sq[i].filter(c => c.category === 'G').sort((a, b) => face(b).def - face(a).def)[0];
+    let ball = {x: RULES.kickoff, side: m % 2}; const used = [{}, {}], rest = [null, null], prev = [null, null];
+    for (let t = 0; t < RULES.duels; t++) {
+      const pick = i => { const id = botPick(sq[i].filter(c => c.category !== 'G' && c.id !== rest[i] && (used[i][c.id] || 0) < RULES.uses), ball.side === i); return sq[i].find(c => c.id === id); };
+      const a = pick(ball.side), d = pick(1 - ball.side), o = duel(ball, {card: a, prev: prev[ball.side]}, {card: d, prev: prev[1 - ball.side], keeper: keeper(1 - ball.side)}, {chemistry: db.chemistry});
+      goals += o.goal;
+      for (const [i, c] of [[ball.side, a], [1 - ball.side, d]]) { used[i][c.id] = (used[i][c.id] || 0) + 1; rest[i] = c.id; prev[i] = c; }
+      ball = o.to;
     }
   }
-  assert.ok(g / n > .38 && g / n < .65, 'goal rate ' + (g / n).toFixed(2));
-  assert.ok(gg / gn < og / on - .3, `guessed ${(gg / gn).toFixed(2)} vs open ${(og / on).toFixed(2)}`);
+  assert.ok(goals / matches > 1.6 && goals / matches < 3.6, 'goals per match ' + (goals / matches).toFixed(2));
 });
 test('a penalty to the wrong corner always scores', () => {
   const [A, D] = draft(), t = A.find(c => c.category === 'F'), k = D.find(c => c.category === 'G');
   assert.equal(penalty(t, k, 'left', 'right').goal, true);
 });
-test('a full Updated match against the bot runs to full time, with rested cards and penalties when level', async () => {
+test('a full Updated match against the bot runs to full time, with resting cards and penalties when level', async () => {
   for (let run = 0; run < 25; run++) {
     const v2 = createV2({db, draft});
     let s = await v2.handle('/api/v2/create', {name: 'Me', practice: true}); const code = s.code, token = s.token; s = s.state;
     let guard = 0;
     while (s.stage !== 'ended' && guard++ < 200) {
       if (s.phase === 'pick') {
-        const att = s.attacker === s.you;
-        if (att) { for (const id of s.rested.atk) assert.ok(!s.hand.attackers.includes(id), 'rested cards are not in the hand'); s = await v2.handle('/api/v2/play', {code, token, shooter: s.hand.attackers[0], helper: s.hand.attackers[1], lane: 'left'}); }
-        else s = await v2.handle('/api/v2/play', {code, token, defender: s.hand.defenders[0], keeper: s.hand.keepers[0], lane: LANES[guard % 3]});
-      } else if (s.phase === 'pen') s = await v2.handle('/api/v2/kick', {code, token, lane: LANES[guard % 3]});
+        if (s.rest) assert.ok(!s.hand.includes(s.rest), 'the card you just played rests');
+        for (const id of s.hand) assert.ok((s.used[id] || 0) < RULES.uses);
+        s = await v2.handle('/api/v2/play', {code, token, card: s.hand[guard % s.hand.length]});
+      } else if (s.phase === 'pen') s = await v2.handle('/api/v2/kick', {code, token, lane: SIDES[guard % 3]});
       else s = await v2.handle('/api/v2/next', {code, token});
     }
-    assert.equal(s.stage, 'ended'); assert.equal(s.history.length, RULES.turns);
+    assert.equal(s.stage, 'ended'); assert.equal(s.history.length, RULES.duels);
     const [a, b] = s.players.map(p => p.score);
     if (a === b) { assert.ok(s.pens); assert.notEqual(s.pens.scores[0], s.pens.scores[1]); assert.equal(s.winner, s.pens.scores[0] > s.pens.scores[1] ? 0 : 1); }
     else assert.equal(s.winner, a > b ? 0 : 1);
@@ -56,8 +69,10 @@ test('Updated rooms refuse bad picks and unknown players', async () => {
   const v2 = createV2({db, draft}), r = await v2.handle('/api/v2/create', {name: 'Me', practice: false});
   await assert.rejects(async () => await v2.handle('/api/v2/state', {code: r.code, token: 'nope'}), /not in this room/);
   const j = await v2.handle('/api/v2/join', {code: r.code, name: 'Friend'});
-  const s = await v2.handle('/api/v2/state', {code: r.code, token: r.token}), att = s.attacker === s.you;
-  await assert.rejects(async () => await v2.handle('/api/v2/play', {code: r.code, token: r.token, ...(att ? {shooter: 'X', helper: 'Y'} : {defender: 'X', keeper: 'Y'}), lane: 'left'}), /Pick/);
+  const s = await v2.handle('/api/v2/state', {code: r.code, token: r.token});
+  await assert.rejects(async () => await v2.handle('/api/v2/play', {code: r.code, token: r.token, card: 'X'}), /Pick/);
+  const keeper = s.players[s.you].squad.find(id => db.cards.find(c => c.id === id).category === 'G');
+  await assert.rejects(async () => await v2.handle('/api/v2/play', {code: r.code, token: r.token, card: keeper}), /outfield/);
   await assert.rejects(async () => await v2.handle('/api/v2/join', {code: r.code, name: 'Third'}), /full/);
   assert.ok(j.token);
 });

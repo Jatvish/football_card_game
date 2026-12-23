@@ -1,15 +1,15 @@
-// Server side of the "Updated" game: rooms, turns, the bot and penalties.
+// Server side of the "Updated" game, Push the ball: rooms, duels, the bot and penalties.
 // Rules live in public/v2/rules.js so the page can show the same numbers.
 import {randomBytes, randomInt} from 'node:crypto';
 import {GameError} from './public/engine.js';
-import {LANES, RULES, face, resolve, penalty, squadChemistry, botAttack, botDefend} from './public/v2/rules.js';
+import {RULES, SIDES, face, duel, penalty, squadChemistry, botPick} from './public/v2/rules.js';
 
 const token = () => randomBytes(18).toString('base64url');
-const lane = x => { if (!LANES.includes(x)) throw new GameError('Pick left, centre or right.'); return x; };
+const side = x => { if (!SIDES.includes(x)) throw new GameError('Pick left, centre or right.'); return x; };
 
 export function createV2({db, draft, store = null, ratingDelta = won => won ? 16 : -12, validSquad = null, trainingBoost = () => 0}) {
   const rooms = new Map();
-  const seat = (name, bot = false) => ({name: String(name || 'Manager').trim().slice(0, 24) || 'Manager', token: token(), bot, score: 0, squad: [], restAtk: [], restDef: [], ready: false, rematch: false});
+  const seat = (name, bot = false) => ({name: String(name || 'Manager').trim().slice(0, 24) || 'Manager', token: token(), bot, score: 0, squad: [], used: {}, rest: null, prev: null, ready: false, rematch: false});
   const byId = new Map(db.cards.map(c => [c.id, c]));
   function deal(r) {
     const squads = draft();
@@ -21,42 +21,36 @@ export function createV2({db, draft, store = null, ratingDelta = won => won ? 16
       const train = i === 0 && r.ranked ? r.ranked.train : {};
       p.squad = squads[i].map(c => ({...c, boost: chem.boost[c.id] + (train[c.id] || 0)}));
       p.train = train;
-      p.chem = chem; p.score = 0; p.restAtk = []; p.restDef = []; p.ready = false; p.rematch = false;
+      p.chem = chem; p.score = 0; p.used = {}; p.rest = null; p.prev = null; p.ready = false; p.rematch = false;
     });
-    Object.assign(r, {rankReward: null, rankSaving: null, match: token(), first: randomInt(2), turn: 0, phase: 'pick', picks: [null, null], last: null, history: [], pens: null, winner: null, forfeit: null});
+    const first = randomInt(2);
+    Object.assign(r, {rankReward: null, rankSaving: null, match: token(), first, ball: {x: RULES.kickoff, side: first}, turn: 0, phase: 'pick', picks: [null, null], last: null, history: [], pens: null, winner: null, forfeit: null});
   }
   function create(name, practice, ranked = null) {
     let code; do code = randomBytes(3).toString('hex').toUpperCase(); while (rooms.has(code));
     const r = {code, ranked, stage: practice ? 'playing' : 'lobby', players: [seat(name), practice ? seat(ranked ? 'Ranked Coach' : 'Coach AI', true) : null], lastSeen: Date.now()};
     rooms.set(code, r); deal(r); bot(r); return r;
   }
-  const attacker = r => (r.first + r.turn) % 2;
-  const hand = (r, i) => {
-    const p = r.players[i];
-    if (attacker(r) === i) return {attackers: p.squad.filter(c => 'FM'.includes(c.category) && !p.restAtk.includes(c.id))};
-    return {defenders: p.squad.filter(c => c.category === 'D' && !p.restDef.includes(c.id)), keepers: p.squad.filter(c => c.category === 'G' && !p.restDef.includes(c.id))};
-  };
+  const attacker = r => r.ball.side;
+  // Cards you can play now: outfield players who didn't play your last duel and have uses left.
+  const hand = (r, i) => r.players[i].squad.filter(c => c.category !== 'G' && c.id !== r.players[i].rest && (r.players[i].used[c.id] || 0) < RULES.uses);
+  const keeperOf = p => p.squad.filter(c => c.category === 'G').sort((a, b) => face(b).def + (b.boost || 0) - face(a).def - (a.boost || 0))[0];
   function play(r, i, b) {
-    if (r.stage !== 'playing' || r.phase !== 'pick') throw new GameError('Wait for the next turn.');
-    if (r.picks[i]) throw new GameError('You have already played this turn.');
-    const h = hand(r, i), has = (list, id) => list.some(c => c.id === id);
-    if (attacker(r) === i) {
-      if (!has(h.attackers, b.shooter) || !has(h.attackers, b.helper) || b.shooter === b.helper) throw new GameError('Pick a shooter and a helper from your rested forwards and midfielders.');
-      r.picks[i] = {shooter: b.shooter, helper: b.helper, lane: lane(b.lane)};
-    } else {
-      if (!has(h.defenders, b.defender) || !has(h.keepers, b.keeper)) throw new GameError('Pick a rested defender and a rested keeper.');
-      r.picks[i] = {defender: b.defender, keeper: b.keeper, lane: lane(b.lane)};
-    }
+    if (r.stage !== 'playing' || r.phase !== 'pick') throw new GameError('Wait for the next duel.');
+    if (r.picks[i]) throw new GameError('You have already played this duel.');
+    if (!hand(r, i).some(c => c.id === b.card)) throw new GameError('Pick one of your fresh outfield cards.');
+    r.picks[i] = b.card;
     if (r.picks.every(Boolean)) settle(r);
   }
   function settle(r) {
-    const ai = attacker(r), a = r.players[ai], d = r.players[1 - ai], pa = r.picks[ai], pd = r.picks[1 - ai];
+    const ai = attacker(r), a = r.players[ai], d = r.players[1 - ai];
     const get = (p, id) => p.squad.find(c => c.id === id);
-    const out = resolve({shooter: get(a, pa.shooter), helper: get(a, pa.helper), lane: pa.lane}, {defender: get(d, pd.defender), keeper: get(d, pd.keeper), lane: pd.lane}, db.chemistry);
+    const ac = get(a, r.picks[ai]), dc = get(d, r.picks[1 - ai]);
+    const out = duel(r.ball, {card: ac, prev: a.prev}, {card: dc, prev: d.prev, keeper: keeperOf(d)}, {chemistry: db.chemistry});
     if (out.goal) a.score++;
-    a.restAtk = [pa.shooter, pa.helper]; d.restDef = [pd.defender, pd.keeper];
-    r.last = {number: r.turn + 1, attacker: ai, ...out, plays: {attack: pa, defense: pd}};
-    r.history.push(r.last); r.phase = 'result'; r.picks = [null, null];
+    for (const [p, c] of [[a, ac], [d, dc]]) { p.used[c.id] = (p.used[c.id] || 0) + 1; p.rest = c.id; p.prev = c; }
+    r.last = {number: r.turn + 1, attacker: ai, ...out, plays: {attack: ac.id, defense: dc.id}};
+    r.ball = out.to; r.history.push(r.last); r.phase = 'result'; r.picks = [null, null];
     r.players.forEach(p => p.ready = !!p.bot);
   }
   function next(r, i) {
@@ -64,7 +58,7 @@ export function createV2({db, draft, store = null, ratingDelta = won => won ? 16
       r.players[i].ready = true;
       if (!r.players.every(p => p.ready)) return;
       r.turn++;
-      if (r.turn < RULES.turns) { r.phase = 'pick'; return; }
+      if (r.turn < RULES.duels) { r.phase = 'pick'; return; }
       const [s0, s1] = r.players.map(p => p.score);
       if (s0 !== s1) return end(r, s0 > s1 ? 0 : 1);
       r.phase = 'pen'; r.pens = {kick: 0, scores: [0, 0], history: [], picks: [null, null]}; r.players.forEach(p => p.ready = false);
@@ -80,12 +74,12 @@ export function createV2({db, draft, store = null, ratingDelta = won => won ? 16
     } else throw new GameError('Nothing to continue.');
   }
   const taker = (r, s) => { const list = r.players[s].squad.filter(c => 'FM'.includes(c.category)).sort((a, b) => face(b).atk - face(a).atk); return list[Math.floor(r.pens.history.filter(h => h.shooter === s).length) % list.length]; };
-  const keeper = (r, s) => r.players[s].squad.filter(c => c.category === 'G').sort((a, b) => face(b).def - face(a).def)[0];
+  const keeper = (r, s) => keeperOf(r.players[s]);
   const shooterSide = r => (r.first + r.pens.kick) % 2;
   function kick(r, i, b) {
     if (r.phase !== 'pen') throw new GameError('There is no penalty to take.');
     const k = r.pens; if (k.picks[i]) throw new GameError('You have already chosen.');
-    k.picks[i] = lane(b.lane);
+    k.picks[i] = side(b.lane);
     if (!k.picks.every(Boolean)) return;
     const s = shooterSide(r), t = taker(r, s), g = keeper(r, 1 - s), out = penalty(t, g, k.picks[s], k.picks[1 - s]);
     if (out.goal) k.scores[s]++;
@@ -98,13 +92,10 @@ export function createV2({db, draft, store = null, ratingDelta = won => won ? 16
     const me = 0, mastery = new Map(), row = id => { if (!mastery.has(id)) mastery.set(id, {cardId: id, xp: 0, appearances: 0, goals: 0, defensiveStops: 0}); return mastery.get(id); };
     let goals = 0, midfielderGoals = 0, defensiveStops = 0; const scorers = new Map();
     for (const h of r.history) {
-      if (h.attacker === me) {
-        for (const id of [h.plays.attack.shooter, h.plays.attack.helper]) { const m = row(id); m.appearances++; m.xp += 10; }
-        if (h.goal) { goals++; const m = row(h.plays.attack.shooter); m.goals++; m.xp += 25; scorers.set(h.plays.attack.shooter, (scorers.get(h.plays.attack.shooter) || 0) + 1); if (byId.get(h.plays.attack.shooter).category === 'M') midfielderGoals++; }
-      } else {
-        for (const id of [h.plays.defense.defender, h.plays.defense.keeper]) { const m = row(id); m.appearances++; m.xp += 10; }
-        if (!h.goal) { defensiveStops++; for (const id of [h.plays.defense.defender, h.plays.defense.keeper]) { const m = row(id); m.defensiveStops++; m.xp += 15; } }
-      }
+      const mine = h.attacker === me ? h.plays.attack : h.plays.defense, m = row(mine);
+      m.appearances++; m.xp += 10;
+      if (h.attacker === me && h.goal) { goals++; m.goals++; m.xp += 25; scorers.set(mine, (scorers.get(mine) || 0) + 1); if (byId.get(mine).category === 'M') midfielderGoals++; }
+      if (h.attacker !== me && !h.won) { defensiveStops++; m.defensiveStops++; m.xp += 15; }
     }
     const won = r.winner === me, forfeit = r.forfeit === me;
     const mvp = [...scorers].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
@@ -119,18 +110,15 @@ export function createV2({db, draft, store = null, ratingDelta = won => won ? 16
   }
   function bot(r) {
     const bi = r.players.findIndex(p => p?.bot); if (bi < 0 || r.stage !== 'playing') return;
-    if (r.phase === 'pick' && !r.picks[bi]) {
-      const h = hand(r, bi);
-      play(r, bi, attacker(r) === bi ? botAttack(h.attackers) : botDefend(h.defenders, h.keepers));
-    }
-    if (r.phase === 'pen' && !r.pens.picks[bi]) kick(r, bi, {lane: LANES[randomInt(3)]});
+    if (r.phase === 'pick' && !r.picks[bi]) play(r, bi, {card: botPick(hand(r, bi), attacker(r) === bi)});
+    if (r.phase === 'pen' && !r.pens.picks[bi]) kick(r, bi, {lane: SIDES[randomInt(3)]});
   }
   function view(r, i) {
     const me = r.players[i], op = r.players[1 - i];
     const pub = p => p && {name: p.name, bot: p.bot, score: p.score, chem: {links: p.chem.links, boost: p.chem.boost, ovr: p.chem.ovr, boostedOvr: p.chem.boostedOvr, chem: p.chem.chem}, squad: p.squad.map(c => c.id), ready: p.ready, rematch: p.rematch};
-    return {code: r.code, match: r.match, stage: r.stage, phase: r.phase, you: i, turn: r.turn, turns: RULES.turns, attacker: attacker(r), first: r.first,
-      players: [pub(r.players[0]), pub(r.players[1])], hand: r.stage === 'playing' && r.phase === 'pick' ? Object.fromEntries(Object.entries(hand(r, i)).map(([k, v]) => [k, v.map(c => c.id)])) : null,
-      rested: {atk: me.restAtk, def: me.restDef}, submitted: !!(r.phase === 'pen' ? r.pens?.picks[i] : r.picks[i]), opponentSubmitted: !!(op && (r.phase === 'pen' ? r.pens?.picks[1 - i] : r.picks[1 - i])),
+    return {code: r.code, match: r.match, stage: r.stage, phase: r.phase, you: i, turn: r.turn, duels: RULES.duels, ball: r.ball, attacker: r.ball ? attacker(r) : null, first: r.first,
+      players: [pub(r.players[0]), pub(r.players[1])], hand: r.stage === 'playing' && r.phase === 'pick' ? hand(r, i).map(c => c.id) : null,
+      used: me.used, rest: me.rest, prev: me.prev?.id || null, keeper: keeperOf(me)?.id || null, rivalKeeper: op ? keeperOf(op)?.id || null : null, submitted: !!(r.phase === 'pen' ? r.pens?.picks[i] : r.picks[i]), opponentSubmitted: !!(op && (r.phase === 'pen' ? r.pens?.picks[1 - i] : r.picks[1 - i])),
       ranked: r.ranked ? {reward: r.rankReward, profile: r.rankProfile || null, saving: !!r.rankSaving && !r.rankReward} : null,
       last: r.last, history: r.history, pens: r.pens && {kick: r.pens.kick, scores: r.pens.scores, history: r.pens.history, shooter: shooterSide(r)}, winner: r.winner, forfeit: r.forfeit};
   }
