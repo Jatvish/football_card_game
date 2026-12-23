@@ -18,7 +18,7 @@ function cardFace(item, card) {
   const top = el('div', 'walkout-card-top');
   top.append(el('b', '', String(card.ovr)), el('small', '', card.position));
   const img = document.createElement('img');
-  img.src = card.photo.src; img.alt = '';
+  img.src = card.photo?.src || 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><rect width="120" height="150" fill="#1b291c"/><text x="60" y="90" font-family="Arial" font-size="40" font-weight="900" text-anchor="middle" fill="#c6f45d">${card.name.split(/[\s'-]+/).map(w => w[0]).slice(0, 2).join('').toUpperCase()}</text></svg>`); img.alt = '';
   const name = el('strong', '', card.name);
   const tier = el('span', 'walkout-tier', tierName(item.tier).toUpperCase());
   face.append(top, img, name, tier);

@@ -120,6 +120,8 @@ export function daysLeftInWeek(day) {
   return 7 - back;
 }
 
+// Number of player cards in data/players.json (a test keeps this in step).
+export const CARD_TOTAL = 150;
 // Achievements: each pays a one-off coin reward the first time it is earned.
 export const ACHIEVEMENTS = [
   {id: 'first_win', name: 'First Whistle', description: 'Win your first Ranked match.', coins: 200, goal: p => [p.wins, 1]},
@@ -133,7 +135,7 @@ export const ACHIEVEMENTS = [
   {id: 'collection_25', name: 'Scout Network', description: 'Own 25 different player cards.', coins: 1000, goal: p => [p.owned?.length || 0, 25]},
   {id: 'division_1', name: 'Top Flight', description: 'Reach Division 1 in Ranked.', coins: 2000},
   {id: 'wins_50', name: 'Club Legend', description: 'Win fifty Ranked matches.', coins: 2500, goal: p => [p.wins, 50]},
-  {id: 'collection_50', name: 'Full Album', description: 'Collect all 50 player cards.', coins: 3000, goal: p => [p.owned?.length || 0, 50]}
+  {id: 'collection_50', name: 'Full Album', description: `Collect all ${CARD_TOTAL} player cards.`, coins: 3000, goal: p => [p.owned?.length || 0, CARD_TOTAL]}
 ];
 export const achievementById = id => ACHIEVEMENTS.find(a => a.id === id);
 // Progress toward an achievement for display, as [current, target], or null when it has no count.

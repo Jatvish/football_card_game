@@ -34,6 +34,10 @@ Choose **Quick Match** (6 possessions, 2 uses per card and no forced rotation), 
 - **Divisions:** Ranked rating places you in Division 10 up to the Elite Division. Reaching a division for the first time pays a one-off coin reward (300 to 3,000 coins), shown on the match rewards screen. Migration `003_progression.sql` stores the best division reached.
 - **Pick my best 12:** the Ranked squad dialog can fill your squad with your highest-rated players in one tap.
 
+## Player cards
+
+There are 150 cards: the original 50 with licensed photos, and 100 added in v3.0 (30 forwards, 29 midfielders, 26 defenders and 15 goalkeepers, from Beckenbauer and Van Basten to Yamal and Musiala). The new cards show a badge with the player's initials until licensed photos are added. Chemistry is rebuilt from every card's club and national-team windows, so the new players link with the original 50 (for example Eto'o with Messi, or Bergkamp with Henry at Arsenal). With the bigger pool, the defence baseline is 3 instead of 4, which keeps about half of attacks scoring.
+
 ## Load speed
 
 Text files (HTML, JS, CSS and the card list) are compressed with Brotli or gzip once at startup and served with an ETag, so a repeat visit only revalidates. JSON replies over 1 KB, including the match state that is polled during play, are gzipped. Player photos are cached for a week. The page preloads its JavaScript modules so they download in parallel. Static files are held in memory, so restart the server after editing them.

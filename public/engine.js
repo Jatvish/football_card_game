@@ -8,7 +8,7 @@ export const CAP = 3;
 // Tuning knobs in one place (also the values to copy into the Roblox port).
 // defenceBaseline: organised-defence bonus so a normal attack is a coin flip, not a near-certain goal.
 // markerDivisor / duelCap / matchupCap: how much each marking duel and the total matchup can swing a possession.
-export const BALANCE = {defenceBaseline: 4, markerDivisor: 3, duelCap: 4, matchupCap: 8};
+export const BALANCE = {defenceBaseline: 3, markerDivisor: 3, duelCap: 4, matchupCap: 8};
 export const ATTACK_ROLES = ['Finisher', 'Creator', 'Runner'];
 export const DEFENSE_ROLES = ['Defender 1', 'Defender 2', 'Goalkeeper'];
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
