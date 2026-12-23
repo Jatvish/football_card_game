@@ -59,13 +59,14 @@ local function startShootout(r)
 end
 
 -- mode: "quick", "full" or "penalties"; difficulty: "rookie", "pro" or "legend".
-function Match.new(db, name, mode, difficulty, rng)
+-- With rivalName the second seat is another player instead of Coach AI.
+function Match.new(db, name, mode, difficulty, rng, rivalName)
   rng = rng or math.random
   local m = MODES[mode] or MODES.quick
   local squads = Match.draft(db.list, rng)
   local r = {db = db, rng = rng, mode = MODES[mode] and mode or "quick", cap = m.cap, turnLimit = m.turns,
     difficulty = (difficulty == "rookie" or difficulty == "legend") and difficulty or "pro",
-    players = {newPlayer(name, false), newPlayer("Coach AI", true)}, first = rng(2), turn = 0,
+    players = {newPlayer(name, false), rivalName and newPlayer(rivalName, false) or newPlayer("Coach AI", true)}, first = rng(2), turn = 0,
     stage = "playing", phase = "select", history = {}, last = nil, winner = nil, shootout = nil, forfeit = nil}
   r.players[1].cards, r.players[2].cards = squads[1], squads[2]
   if r.mode == "penalties" then startShootout(r) end
@@ -198,6 +199,7 @@ local function botActivations(r, p, cards, kind)
   return out
 end
 function Match.runBot(r)
+  if not (r.players[1].bot or r.players[2].bot) then return end
   local idx = r.players[1].bot and 1 or 2
   local p = r.players[idx]
   if r.stage == "playing" then
@@ -258,10 +260,11 @@ function Match.snapshot(r, idx)
   return {
     mode = r.mode, cap = r.cap, turnLimit = r.turnLimit, difficulty = r.difficulty, you = idx, turn = r.turn, stage = r.stage, phase = r.phase,
     attacker = ai, kind = kind, names = {r.players[1].name, r.players[2].name}, scores = {r.players[1].score, r.players[2].score},
+    vsBot = op.bot, ready = {r.players[1].ready, r.players[2].ready}, rivalSubmitted = (r.phase == "penalty" and op.penalty ~= nil) or (r.phase ~= "penalty" and op.lineup ~= nil),
     cards = ids(p.cards), rival = ids(op.cards), uses = p.uses, spent = p.spent, submitted = p.lineup ~= nil, lineup = p.lineup, activated = p.activated,
     required = (r.stage == "playing" and r.phase == "select") and Engine.requiredCards(p, kind, r.cap) or {},
     revealed = revealed, last = r.last, history = r.history, winner = r.winner, forfeit = r.forfeit,
-    shootout = s and {scores = s.scores, attempts = s.attempts, history = s.history, used = s.used[idx], shooter = Match.shooter(r), submitted = p.penalty ~= nil} or nil,
+    shootout = s and {scores = s.scores, attempts = s.attempts, history = s.history, used = s.used[idx], shooter = Match.shooter(r), submitted = p.penalty ~= nil, rivalSubmitted = op.penalty ~= nil} or nil,
   }
 end
 

@@ -7,6 +7,7 @@ local shared = ReplicatedStorage:WaitForChild("FinalWhistle")
 local Engine = require(shared:WaitForChild("Engine"))
 local Cards = require(shared:WaitForChild("Cards"))
 local remote = shared:WaitForChild("MatchAction")
+local updates = shared:WaitForChild("MatchUpdate")
 local player = Players.LocalPlayer
 
 -- Colours match the website.
@@ -21,6 +22,7 @@ local ATTACK_ROLES, DEFENSE_ROLES = Engine.ATTACK_ROLES, Engine.DEFENSE_ROLES
 local state, ui = nil, {}
 local draft = {slots = {}, armed = {}, marks = {1, 2}, taker = nil, keeper = nil, dir = nil}
 local mode, difficulty = "quick", "pro"
+local queued = false
 local busy = false
 
 -- Small helpers to build instances.
@@ -103,7 +105,15 @@ local function showToast(msg)
 end
 local function clear() for _, ch in ipairs(column:GetChildren()) do if not ch:IsA("UIListLayout") and not ch:IsA("UISizeConstraint") then ch:Destroy() end end order = 0 end
 
-local render
+local render, home, waitingScreen
+local function rivalName() return state and state.names[3 - state.you] or "your rival" end
+local function accept(newState)
+  local before = state
+  state = newState
+  queued = false
+  if not before or before.phase ~= state.phase or before.turn ~= state.turn then draft = {slots = {}, armed = {}, marks = {1, 2}} end
+  render()
+end
 local function send(action, data)
   if busy then return end
   busy = true
@@ -111,13 +121,20 @@ local function send(action, data)
   busy = false
   if not ok then warn(res) showToast("Something went wrong. Try again.") return end
   if res.error then showToast(res.error) return end
-  local before = state
-  state = res.state
-  if not before or before.phase ~= state.phase or before.turn ~= state.turn then draft = {slots = {}, armed = {}, marks = {1, 2}} end
-  render()
+  if res.queued ~= nil then queued = res.queued; if queued then waitingScreen() else home() end return end
+  accept(res.state)
 end
+-- A human rival's move, pushed by the server.
+updates.OnClientEvent:Connect(function(data) if type(data) == "table" and data.state then accept(data.state) end end)
 
-local function home()
+function waitingScreen()
+  clear()
+  local p = panel(column)
+  text(p, "FINDING A RIVAL", 12, C.lime, true)
+  text(p, "Waiting for another player in this server to pick the same mode. Ask a friend to join and choose Play someone in this server.", 16, C.text)
+  button(p, "Cancel", function() send("unqueue", {}) end, false)
+end
+function home()
   state = nil
   clear()
   text(column, "FINAL WHISTLE", 30, C.lime, true)
@@ -133,7 +150,8 @@ local function home()
   for _, d in ipairs({{"rookie", "Rookie"}, {"pro", "Pro"}, {"legend", "Legend"}}) do
     button(diffs, d[2], function() difficulty = d[1]; home() end, difficulty == d[1], .32)
   end
-  button(p, "Kick off", function() send("new", {mode = mode, difficulty = difficulty}) end, true)
+  button(p, "Kick off against Coach AI", function() send("new", {mode = mode, difficulty = difficulty}) end, true)
+  button(p, "Play someone in this server", function() send("queue", {mode = mode}) end, false)
   local how = panel(column)
   text(how, "HOW A POSSESSION WORKS", 12, C.lime, true)
   text(how, "1. Attacker: pick a Finisher, a Creator and a Runner. Defender: pick two defenders and a keeper.", 14)
@@ -162,7 +180,7 @@ local function selectScreen()
   local p = panel(column)
   local attacking = state.kind == "attack"
   text(p, attacking and "YOU ATTACK" or "YOU DEFEND", 12, attacking and C.lime or C.blue, true)
-  if state.submitted then text(p, "Locked in. Waiting for Coach AI…", 18, C.text, true) return end
+  if state.submitted then text(p, "Locked in. Waiting for " .. rivalName() .. "…", 18, C.text, true) return end
   text(p, attacking and "Pick a Finisher, a Creator and a Runner." or "Pick two defenders and a keeper.", 18, C.text, true)
   if #state.required > 0 then
     local names = {}
@@ -233,7 +251,7 @@ end
 local function markingScreen()
   local p = panel(column)
   local rv = state.revealed
-  if state.kind == "attack" then text(p, "Coach AI is choosing who to mark…", 18, C.text, true) return end
+  if state.kind == "attack" then text(p, rivalName() .. " is choosing who to mark…", 18, C.text, true) return end
   text(p, "THEY ATTACK WITH", 12, C.red, true)
   local att = row(p)
   for i, id in ipairs(rv.attack) do card(att, id, {small = true, note = ATTACK_ROLES[i]}) end
@@ -281,6 +299,7 @@ local function resultScreen()
   for _, e in ipairs(h.abilities) do text(p, e.player .. " · " .. e.name .. (e.triggered and string.format(" +%d %s", e.value, string.upper(e.target)) or " did not trigger"), 13, e.triggered and C.lime or C.muted) end
   local verdict = text(p, h.goal and (mine and "GOAL!" or "THEY SCORE") or (mine and "BLOCKED" or "STOPPED!"), 40, (h.goal == mine) and C.lime or C.red, true)
   reveal(verdict)
+  if state.ready[state.you] then text(p, "Waiting for " .. rivalName() .. "…", 15, C.muted) return end
   button(p, state.turn >= state.turnLimit and "To full time" or "Next possession", function() send("next", {}) end, true)
 end
 
@@ -293,10 +312,12 @@ local function penaltyScreen()
     local mine = last.player == state.you
     text(p, last.taker .. " aimed " .. last.aim .. ", " .. last.keeper .. " dived " .. last.dive .. ".", 15, C.text)
     reveal(text(p, last.goal and (mine and "SCORED!" or "THEY SCORE") or (mine and "SAVED" or "SAVED!"), 40, (last.goal == mine) and C.lime or C.red, true))
+    if state.ready[state.you] then text(p, "Waiting for " .. rivalName() .. "…", 15, C.muted) return end
     button(p, "Next kick", function() send("next", {}) end, true)
     return
   end
   local shooting = s.shooter == state.you
+  if s.submitted then text(p, "Locked in. Waiting for " .. rivalName() .. "…", 18, C.text, true) return end
   text(p, shooting and "Pick a taker and a corner." or "Pick your keeper and a dive.", 18, C.text, true)
   local r = row(p)
   for _, id in ipairs(state.cards) do
@@ -329,7 +350,8 @@ local function endScreen()
   local goals = {}
   for _, h in ipairs(state.history) do table.insert(goals, h.goal and (h.attacker == state.you and "●" or "○") or "·") end
   if #goals > 0 then text(p, table.concat(goals, " "), 18, C.muted) end
-  button(p, "Play again", function() send("new", {mode = mode, difficulty = difficulty}) end, true)
+  if state.vsBot then button(p, "Play again", function() send("new", {mode = mode, difficulty = difficulty}) end, true)
+  else button(p, "Find another match", function() send("queue", {mode = mode}) end, true) end
   button(p, "Home", home, false)
 end
 
