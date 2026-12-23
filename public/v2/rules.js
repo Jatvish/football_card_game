@@ -1,18 +1,20 @@
-// Final Whistle "Updated" rules. Pure functions shared by the server and the page.
-// One guess each turn: the attacker picks a lane, the defender guesses it.
-export const LANES = ['left', 'centre', 'right'];
-export const RULES = {turns: 6, laneBonus: 3, guessBonus: 6, linkBonus: 2, baseline: -5, chemPerLink: 1, chemCap: 3};
+// Final Whistle "Updated" rules: Push the ball. Pure functions shared by the server and the page.
+// Each duel both managers play one card in secret. The side with the ball adds ATK, the other side DEF.
+// Win with the ball and it moves one zone toward goal; win in the box and it's a goal.
+// Win without the ball and you take it where it is.
+export const ZONES = 5; // 0 and 4 are the boxes. Side 0 attacks toward 4, side 1 toward 0.
+export const RULES = {duels: 16, kickoff: 2, push: 6, comboBonus: 2, rest: 1, uses: 3, chemPerLink: 1, chemCap: 3};
+export const ZONE_NAMES = ['Box', 'Final third', 'Midfield', 'Final third', 'Box'];
 
 const r = n => Math.round(n);
-// The four numbers on the new card face, worked out from the full attributes.
+// The numbers on the card face, worked out from the full attributes.
 export function face(c) {
   const s = c.stats;
   const atk = c.category === 'G' ? r(.3 * s.passing + .3 * s.composure + .4 * s.vision) - 30
     : r(.35 * s.finishing + .2 * s.attacking_positioning + .15 * s.composure + .15 * s.dribbling + .15 * s.pace);
   const def = c.category === 'G' ? r(.4 * s.reflexes + .25 * s.gk_positioning + .2 * s.one_on_one + .15 * s.handling)
     : r(.3 * s.tackling + .3 * s.marking + .25 * s.awareness + .15 * Math.max(s.strength, s.pace));
-  const lane = /^(LW|LB|LM|LWB)$/.test(c.position) ? 'left' : /^(RW|RB|RM|RWB)$/.test(c.position) ? 'right' : 'centre';
-  return {atk, def, lane};
+  return {atk, def};
 }
 
 // Squad chemistry, FC Mobile style: every link to a squadmate (shared club or national
@@ -30,59 +32,71 @@ export function squadChemistry(cards, chemistry) {
   return {links, boost, ovr: Math.round(base * 10) / 10, boostedOvr: Math.round(total * 10) / 10, chem: Object.values(boost).reduce((s, x) => s + x, 0)};
 }
 
-// Abilities now trigger on their own when their condition holds.
+// Where the ball is, seen from one side: 'own' box, 'deep', 'mid', 'attack' or 'box' (the rival's box).
+export function zoneFor(x, side) { const d = side === 0 ? x : ZONES - 1 - x; return ['own', 'deep', 'mid', 'attack', 'box'][d]; }
+export const goalZone = side => side === 0 ? ZONES - 1 : 0;
+export const step = side => side === 0 ? 1 : -1;
+
+// Abilities trigger on their own when their moment comes, each worth +2.
 const AUTO = {
-  finish: (x) => x.role === 'shooter' && x.side === 'attack' && 2,
-  aerial: (x) => x.role === 'shooter' && x.lane === 'centre' && 2,
-  control: (x) => x.side === 'attack' && x.guessed && 2,
-  burst: (x) => x.side === 'attack' && !x.guessed && 2,
-  vision: (x) => x.role === 'helper' && 2,
-  engine: (x) => x.side === 'attack' && 1,
-  leader: (x) => x.side === 'defense' && x.guessed && 2,
-  recovery: (x) => x.side === 'defense' && x.cardLane === x.lane && 2,
-  sweeper: (x) => x.role === 'keeper' && !x.guessed && 2,
-  reflex: (x) => x.role === 'keeper' && x.guessed && 2
+  finish: x => x.attacking && x.zone === 'box',
+  aerial: x => x.attacking && x.zone === 'box',
+  burst: x => x.attacking && (x.zone === 'deep' || x.zone === 'own'),
+  control: x => x.attacking && x.zone === 'mid',
+  vision: x => x.attacking && x.zone === 'mid',
+  engine: x => x.attacking && x.zone === 'attack',
+  leader: x => !x.attacking && x.zone === 'own',
+  recovery: x => !x.attacking && x.zone === 'deep',
+  sweeper: x => !x.attacking && x.zone === 'own',
+  reflex: x => !x.attacking && x.zone === 'own'
 };
 export const AUTO_TEXT = {
-  finish: '+2 when shooting', aerial: '+2 shooting through the centre', control: '+2 in attack when the lane is guessed',
-  burst: '+2 in attack when the lane is open', vision: '+2 as the helper', engine: '+1 in attack',
-  leader: '+2 in defence when the lane is guessed', recovery: '+2 defending their own side', sweeper: '+2 in goal when the lane is open',
-  reflex: '+2 in goal when the lane is guessed'
+  finish: '+2 shooting in the box', aerial: '+2 shooting in the box', burst: '+2 breaking out from deep',
+  control: '+2 carrying the ball through midfield', vision: '+2 passing through midfield', engine: '+2 attacking the final third',
+  leader: '+2 defending your box', recovery: '+2 defending your final third', sweeper: '+2 defending your box', reflex: '+2 defending your box'
 };
+export const abilityBonus = (c, attacking, zone) => (AUTO[c.ability]?.({attacking, zone}) ? 2 : 0);
 
-// Settle one attack. attack = {shooter, helper, lane}, defense = {defender, keeper, lane}; cards carry .boost (squad OVR+).
-export function resolve(attack, defense, chemistry) {
-  const guessed = attack.lane === defense.lane, events = [];
-  const f = c => face(c), pk = (a, b) => [a.id, b.id].sort().join(':');
-  const ability = (c, role, side) => {
-    const fn = AUTO[c.ability]; const v = fn ? fn({role, side, guessed, lane: attack.lane, cardLane: f(c).lane}) || 0 : 0;
-    if (v) events.push({id: c.id, name: c.name, ability: c.ability, value: v, side});
-    return v;
-  };
-  const sh = attack.shooter, he = attack.helper, de = defense.defender, ke = defense.keeper;
-  const aLink = chemistry[pk(sh, he)] ? RULES.linkBonus : 0, dLink = chemistry[pk(de, ke)] ? RULES.linkBonus : 0;
-  const laneFit = f(sh).lane === attack.lane ? RULES.laneBonus : 0;
-  const atk = .65 * (f(sh).atk + (sh.boost || 0)) + .35 * (f(he).atk + (he.boost || 0)) + aLink + laneFit + ability(sh, 'shooter', 'attack') + ability(he, 'helper', 'attack');
-  const def = .55 * (f(de).def + (de.boost || 0)) + .45 * (f(ke).def + (ke.boost || 0)) + dLink + (guessed ? RULES.guessBonus : 0) + RULES.baseline + ability(de, 'defender', 'defense') + ability(ke, 'keeper', 'defense');
-  const margin = Math.round((atk - def) * 10) / 10;
-  return {goal: margin > 0, margin, guessed, attack: Math.round(atk * 10) / 10, defense: Math.round(def * 10) / 10, laneFit: !!laneFit, links: {attack: !!aLink, defense: !!dLink}, events};
+// The keeper helps whoever defends the box: +2, or +3 or +4 for the best keepers (DEF 90 and 94 or more).
+export const keeperHelp = k => k ? 2 + (face(k).def + (k.boost || 0) >= 90) + (face(k).def + (k.boost || 0) >= 94) : 0;
+
+// One card's strength in a duel. prev is the card the same manager played in their last duel.
+export function power(card, {attacking, zone, prev, keeper, chemistry}) {
+  const f = face(card), parts = [];
+  const base = attacking ? f.atk : f.def; parts.push({label: attacking ? 'ATK' : 'DEF', value: base});
+  if (card.boost) parts.push({label: 'Squad OVR+', value: card.boost});
+  const combo = prev && prev.id !== card.id && chemistry[[prev.id, card.id].sort().join(':')] ? RULES.comboBonus : 0;
+  if (combo) parts.push({label: 'Link with ' + prev.name, value: combo});
+  const ab = abilityBonus(card, attacking, zone); if (ab) parts.push({label: AUTO_TEXT[card.ability], value: ab});
+  if (attacking) parts.push({label: 'On the ball', value: RULES.push});
+  if (!attacking && zone === 'own') { const k = keeperHelp(keeper); if (k) parts.push({label: 'Keeper ' + keeper.name, value: k}); }
+  return {total: parts.reduce((s, p) => s + p.value, 0), parts};
+}
+
+// Settle one duel. ball = {x, side} where side has the ball. Ties go to the defence.
+export function duel(ball, att, def, ctx) {
+  const zA = zoneFor(ball.x, ball.side), zD = zoneFor(ball.x, 1 - ball.side);
+  const a = power(att.card, {attacking: true, zone: zA, prev: att.prev, chemistry: ctx.chemistry});
+  const d = power(def.card, {attacking: false, zone: zD, prev: def.prev, keeper: def.keeper, chemistry: ctx.chemistry});
+  const won = a.total > d.total;
+  let next, goal = false;
+  if (!won) next = {x: ball.x, side: 1 - ball.side};
+  else if (ball.x === goalZone(ball.side)) { goal = true; next = {x: RULES.kickoff, side: 1 - ball.side}; }
+  else next = {x: ball.x + step(ball.side), side: ball.side};
+  return {won, goal, attack: a, defense: d, margin: a.total - d.total, zone: zA, from: ball, to: next};
 }
 
 // Penalty: a guessed corner is saved unless the taker is far better than the keeper.
+export const SIDES = ['left', 'centre', 'right'];
 export function penalty(taker, keeper, aim, dive) {
   if (aim !== dive) return {goal: true, saved: false};
   const goal = face(taker).atk + (taker.boost || 0) - (face(keeper).def + (keeper.boost || 0)) >= 6;
   return {goal, saved: !goal};
 }
 
-// Bot choices. rnd is injectable for tests.
-export function botAttack(hand, rnd = Math.random) {
-  const s = [...hand].sort((a, b) => face(b).atk + (b.boost || 0) - face(a).atk - (a.boost || 0));
-  const shooter = s[0], helper = s[1];
-  const lane = rnd() < .5 ? face(shooter).lane : LANES[Math.floor(rnd() * 3)];
-  return {shooter: shooter.id, helper: helper.id, lane};
-}
-export function botDefend(defenders, keepers, rnd = Math.random) {
-  const best = xs => [...xs].sort((a, b) => face(b).def - face(a).def)[0];
-  return {defender: best(defenders).id, keeper: best(keepers).id, lane: LANES[Math.floor(rnd() * 3)]};
+// Bot choice: usually its strongest rested card for the job, sometimes the second, so it isn't predictable.
+export function botPick(cards, attacking, rnd = Math.random) {
+  const v = c => (attacking ? face(c).atk : face(c).def) + (c.boost || 0);
+  const s = [...cards].sort((a, b) => v(b) - v(a));
+  return (rnd() < .3 && s[1] ? s[1] : s[0]).id;
 }

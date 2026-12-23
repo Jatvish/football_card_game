@@ -36,12 +36,13 @@ Choose **Quick Match** (6 possessions, 2 uses per card and no forced rotation), 
 
 ## Updated version (beta)
 
-A switch at the top of the page moves between **Old**, the game as it was, and **Updated** at `/v2/`. The Updated game is a faster, simpler match:
+A switch at the top of the page moves between **Old**, the game as it was, and **Updated** at `/v2/`. Updated is **Push the ball**, a faster, simpler match:
 
-- Each turn the attacker plays a shooter and a helper, and the defender plays a defender and a keeper.
-- Both secretly pick a lane: left, centre or right. If the defender guesses the lane, their defence gets +6. A shooter on their favourite side gets +3.
-- Cards that play rest the next time their side plays. Abilities trigger on their own.
-- There are 6 turns, 3 attacks each. If the score is level, penalties use the same lane guess.
+- The pitch has five zones, and the ball starts in midfield. Each duel, both managers play one outfield card in secret.
+- The side with the ball adds its card's ATK, plus 6 for being on the ball. The other side adds DEF. The higher number wins, and a tie goes to the defence.
+- Win with the ball and it moves one zone toward goal. Win in the rival's box and it's a goal, then the other side kicks off. Lose and the rival takes the ball where it is.
+- The keeper helps whoever defends their own box, with +2 to +4. Abilities add +2 in their moment, and playing two linked teammates in a row adds +2.
+- Each card plays up to 3 duels and can't play two in a row. There are 16 duels, about 2 to 3 goals a match. Level at full time goes to penalties.
 - **Squad chemistry:** every link to a squadmate who shared a club or national team gives that card +1 OVR, up to +3. The squad view draws each link on the pitch and shows the team OVR with and without chemistry.
 
 **Your club in Updated:** sign in with the same account as the Old game (same coins, collection, rating and missions). *My club* shows your Ranked squad on a pitch: tap a player to swap them for one from your collection, with each option sorted by the team OVR it gives you, or tap *Best chemistry* to find the strongest linked squad. *Packs* sells the same packs and daily market, and every card shows how many links it has with your squad. *Play Ranked* uses your saved squad, with training levels added on top of chemistry, and pays the same rating, coins, missions and achievements.
