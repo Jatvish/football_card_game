@@ -340,7 +340,7 @@ export function createApp(options={}){
      if(path==='/api/profile/squad')return json(res,200,{profile:await store.setSquad(account,b.squad)});
      if(path==='/api/rewards/spin')return json(res,200,await store.claimSpin(account));
      if(path==='/api/rewards/open-pack')return json(res,200,await store.openPack(account));
-     if(path==='/api/leaderboard')return json(res,200,{leaderboard:await store.leaderboard()});
+     if(path==='/api/leaderboard')return json(res,200,b.scope==='all'?await store.allTimeLeaderboard(account):{leaderboard:await store.leaderboard()});
      if(path==='/api/shop')return json(res,200,await store.shop(account));
      if(path==='/api/shop/buy-pack')return json(res,200,await store.buyPack(account,String(b.pack||'')));
      if(path==='/api/shop/buy-card')return json(res,200,await store.buyCard(account,String(b.card||'')));

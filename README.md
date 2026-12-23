@@ -34,6 +34,11 @@ Choose **Quick Match** (6 possessions, 2 uses per card and no forced rotation), 
 - **Divisions:** Ranked rating places you in Division 10 up to the Elite Division. Reaching a division for the first time pays a one-off coin reward (300 to 3,000 coins), shown on the match rewards screen. Migration `003_progression.sql` stores the best division reached.
 - **Pick my best 12:** the Ranked squad dialog can fill your squad with your highest-rated players in one tap.
 
+## Achievements and leaderboard
+
+- **Achievements:** twelve club milestones, from First Whistle (200 coins) to Full Album (3,000 coins). Each pays its coins once, the first time it's earned, whether in a match, in the shop, from training or from a weekly event. Locked achievements show progress, like 4 / 10 wins.
+- **Full leaderboard:** "Full leaderboard" under the weekly table opens This week (by wins) and All time (by rating), with medals for the top three and your own row added if you're outside the top 25.
+
 ## Tutorial, settings and accessibility
 
 - **First-match tutorial:** a short tip appears for each phase of your first match (attacking, defending, marking, results, penalties, full time). "Got it" moves on and "Skip tutorial" turns it off. Settings can show it again.

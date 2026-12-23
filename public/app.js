@@ -1,6 +1,6 @@
 import {replayHTML,replayModel,abilityEffectHTML} from './replay.js';
 import {playDeal,playIntro,alreadyDealt} from './deal.js';
-import {TIERS,PACKS,tierOf,slotOdds,formatCoins,TRAINING,trainingCost,trainingBoost,divisionFor,nextDivision,WEEKLY} from './economy.js';
+import {TIERS,PACKS,tierOf,slotOdds,formatCoins,TRAINING,trainingCost,trainingBoost,divisionFor,nextDivision,WEEKLY,ACHIEVEMENTS,achievementProgress} from './economy.js';
 import {playWalkout} from './walkout.js';
 import {play,unlockSound,soundOn,setSound} from './sound.js';
 import {matchStats} from './stats.js';
@@ -66,10 +66,8 @@ function renderProfile(){
  $('openPack').disabled=!authToken||!(profile.packs>0)||rewardBusy;
  $('openPack').textContent=profile.packs>0?'Open a pack':'No packs available';
  if($('spinResult'))$('spinResult').textContent=daily.spinClaimed?(daily.spinResult?.label||'Daily reward claimed. See you tomorrow.'):'One free spin available today.';
- const unlocked=new Set(profile.achievements||[]),achievementCatalog=[
-  ['first_win','First Whistle','Win your first ranked match.'],['streak_3','On a Roll','Win three matches in a row.'],['wins_10','Club Regular','Win ten ranked matches.'],['collection_25','Scout Network','Unlock 25 player cards.'],['collection_50','Full Album','Collect all 50 cards.'],['mission_hero','Mission Hero','Complete every daily mission in one day.']
- ];
- $('achievementGrid').innerHTML=achievementCatalog.map(([id,name,description])=>`<div class="achievement ${unlocked.has(id)?'':'locked'}"><b>${unlocked.has(id)?'🏅':'🔒'} ${name}</b><small>${description}</small></div>`).join('');
+ const unlocked=new Set(profile.achievements||[]);
+ $('achievementGrid').innerHTML=`<div class="achievement-count"><b>${ACHIEVEMENTS.filter(a=>unlocked.has(a.id)).length} / ${ACHIEVEMENTS.length}</b> unlocked</div>`+ACHIEVEMENTS.map(a=>{const got=unlocked.has(a.id),prog=got?null:achievementProgress(a,profile);return `<div class="achievement ${got?'':'locked'}"><b>${got?'🏅':'🔒'} ${esc(a.name)}</b><small>${esc(a.description)}</small>${prog?`<span class="achievement-progress"><i class="w${Math.round(10*prog[0]/prog[1])}"></i></span><small class="achievement-count-line">${prog[0]} / ${prog[1]}</small>`:''}<span class="achievement-coins ${got?'paid':''}">${got?formatCoins(a.coins)+' coins paid':'+'+formatCoins(a.coins)+' coins'}</span></div>`}).join('');
  $('rankedPlay').disabled=!authToken;$('editRankedSquad').disabled=!authToken;renderRankedStakes();
  renderLeaderboard();
 }
@@ -98,6 +96,19 @@ async function signOut(){
 async function loadLeaderboard(){
  if(!authToken){leaderboardRows=[];renderLeaderboard();return}
  try{const result=await api('leaderboard',{authToken});leaderboardRows=result.leaderboard||[];renderLeaderboard()}catch{leaderboardRows=[];renderLeaderboard()}
+}
+// Full leaderboard: this week's table or the all-time table by rating, with your own row.
+let tableScope='week';
+async function openLeaderboard(scope=tableScope){
+ tableScope=scope;
+ const tabs=`<div class="shop-tabs" role="tablist"><button role="tab" data-table="week" aria-selected="${scope==='week'}">This week</button><button role="tab" data-table="all" aria-selected="${scope==='all'}">All time</button></div>`;
+ openDialog('LEADERBOARD',tabs+'<p class="section-note">Loading the table…</p>');
+ try{
+  const r=await api('leaderboard',{authToken,scope});if(tableScope!==scope||!$('detail').open)return;
+  const rows=r.leaderboard||[],mine=r.you&&!rows.some(x=>x.username===r.you.username)?r.you:null;
+  const tr=row=>`<tr class="${row.username===accountUser?.username?'you':''} ${row.rank<=3?'podium p'+row.rank:''}"><td>${row.rank<=3?['🥇','🥈','🥉'][row.rank-1]:row.rank}</td><td>${esc(row.username)}</td><td>${row.wins}</td><td>${row.losses}</td><td>${row.rating}</td><td><span class="division-badge mini div-${divisionFor(row.rating).id}">${divisionFor(row.rating).id||'★'}</span></td></tr>`;
+  $('dialogBody').innerHTML=tabs+(rows.length?`<table class="leaderboard big"><thead><tr><th>#</th><th>MANAGER</th><th>W</th><th>L</th><th>RATING</th><th>DIV</th></tr></thead><tbody>${rows.map(tr).join('')}${mine?`<tr class="gap"><td colspan="6">…</td></tr>${tr(mine)}`:''}</tbody></table>`:'<p class="section-note">No Ranked results yet. Be the first manager on the table.</p>')+`<p class="section-note">${scope==='week'?'This week ranks managers by wins, then rating. It resets every Monday.':'All time ranks every manager who has played Ranked by rating.'}</p>`;
+ }catch(error){$('dialogBody').innerHTML=tabs+`<p class="callout">${esc(error.message)}</p>`}
 }
 function renderLeaderboard(){
  const el=$('weeklyLeaderboard');if(!el)return;
@@ -275,8 +286,14 @@ async function claimEvent(id){
   const result=await api('events/claim',{authToken,id});profile=result.profile;renderProfile();eventsData={...eventsData,objectives:result.objectives};
   if(result.cards?.length){$('detail').close();await playWalkout({title:'Event reward',items:result.cards,cards:db.cards,coinsBack:result.coinsBack});openDialog('SHOP','')}
   else{play('coin');toast(`Event reward claimed: ${formatCoins(result.coins)} coins.`)}
+  announceAchievements(result.achievements);
  }catch(error){toast(error.message)}
  shopBusy=false;renderShop();
+}
+// Toast and chime for achievements unlocked outside a match (shop, training, events).
+function announceAchievements(list){
+ if(!list?.length)return;
+ setTimeout(()=>{play('promo');toast(list.map(a=>`Achievement unlocked: ${a.name} (+${formatCoins(a.coins)} coins)`).join(' · '))},400);
 }
 async function shopBuy(kind,id){
  const key=kind+':'+id;
@@ -288,6 +305,7 @@ async function shopBuy(kind,id){
   if(kind==='card')shopData.market=shopData.market.map(m=>m.id===id?{...m,boughtToday:true}:m);
   $('detail').close();
   await playWalkout({title:kind==='pack'?PACKS.find(p=>p.id===id).name:'Market signing',items:result.cards,cards:db.cards,coinsBack:result.coinsBack});
+  announceAchievements(result.achievements);
   shopBusy=false;openDialog('SHOP','');renderShop();
  }catch(error){shopBusy=false;toast(error.message);renderShop()}
 }
@@ -366,7 +384,7 @@ function rankedReward(){
  const unlocked=(reward.unlocked||[]).map(id=>{const c=db.cards.find(x=>x.id===(typeof id==='string'?id:id.id));return c?`<div class="reward-card"><img src="${esc(c.photo.src)}" alt=""><span><b>${esc(c.name)}</b><small>${esc(c.position)} · ${c.ovr} OVR · NEW PLAYER</small></span></div>`:''}).join('');
  const mvp=db.cards.find(c=>c.id===reward.mvpCardId);
  const missions=(reward.missions||[]).map(m=>`<span class="mission complete">✓ ${esc(m.name)} · +${m.xp} XP${reward.coins!==undefined?' · +75 coins':''}</span>`).join('');
- const achievements=(reward.achievements||[]).map(a=>`<span class="achievement"><b>🏅 ${esc(a.name)}</b><small>${esc(a.description)}</small></span>`).join('');
+ const achievements=(reward.achievements||[]).map(a=>`<span class="achievement"><b>🏅 ${esc(a.name)}</b><small>${esc(a.description)}</small>${a.coins?`<span class="achievement-coins">+${formatCoins(a.coins)} coins</span>`:''}</span>`).join('');
  return `<section class="rank-reward"><p class="eyebrow">RANKED MATCH REWARDS</p><div class="reward-numbers"><div><small>XP EARNED</small><b>+${reward.xp}</b></div>${reward.coins!==undefined?`<div><small>COINS EARNED</small><b class="coin-text">+${formatCoins(reward.coins)}</b></div>`:''}<div><small>RATING CHANGE</small><b class="${reward.rating>=0?'positive':'negative'}">${reward.rating>0?'+':''}${reward.rating}</b></div><div><small>WIN STREAK</small><b>${profile.streak||0}</b></div></div>${reward.promotion?`<div class="promotion"><span class="division-badge">▲</span><span><b>Promoted to ${esc(reward.promotion.division)}!</b><small>First time here: +${formatCoins(reward.promotion.coins)} coins included above</small></span></div>`:''}${mvp?`<h3>Player of the Match</h3><div class="mvp-card"><img src="${esc(mvp.photo.src)}" alt=""><span><b>${esc(mvp.name)}</b><small>${mvp.position} · ${mvp.ovr} OVR · MATCH MVP</small></span></div>`:''}${unlocked?`<h3>New players unlocked!</h3><div class="reward-cards">${unlocked}</div>`:'<p class="section-note">Keep playing ranked matches to earn XP and unlock more players for your collection.</p>'}${missions?`<h3>Daily missions completed</h3><div class="daily-missions">${missions}</div>`:''}${achievements?`<h3>New achievements</h3><div class="achievement-grid">${achievements}</div>`:''}<p class="section-note">Your collection, level, rating and match record are saved to your account.</p><button class="text-button" data-action="home">View your club and collection →</button></section>`;
 }
 
@@ -405,7 +423,7 @@ async function trainCard(id){
  const key='train:'+id;
  if(shopConfirm!==key){shopConfirm=key;info(id);setTimeout(()=>{if(shopConfirm===key){shopConfirm=null;if($('detail').open&&$('dialogBody').querySelector(`[data-shop="train"][data-id="${id}"]`))info(id)}},4000);return}
  shopConfirm=null;shopBusy=true;info(id);
- try{const result=await api('shop/train',{authToken,card:id});profile=result.profile;renderProfile();play('coin');toast(`${db.cards.find(c=>c.id===id)?.name} reached training level ${result.level}.`)}catch(error){toast(error.message)}
+ try{const result=await api('shop/train',{authToken,card:id});profile=result.profile;renderProfile();play('coin');toast(`${db.cards.find(c=>c.id===id)?.name} reached training level ${result.level}.`);announceAchievements(result.achievements)}catch(error){toast(error.message)}
  finally{shopBusy=false;if($('detail').open)info(id)}
 }
 function info(id){
@@ -556,6 +574,8 @@ function settingsHTML(){
  return `<div class="settings"><div class="setting"><div><b>Match sounds</b><small>Whistles, crowd and pack chimes.</small></div><button class="${soundOn()?'primary':'secondary'}" data-setting="sound" aria-pressed="${soundOn()}">${soundOn()?'On':'Off'}</button></div><div class="setting"><div><b>Reduce motion</b><small>Skips the deal, intro and goal animations and keeps pack reveals short. Follows your device setting when off.</small></div><button class="${motion==='reduced'?'primary':'secondary'}" data-setting="motion" aria-pressed="${motion==='reduced'}">${motion==='reduced'?'On':'Off'}</button></div><div class="setting"><div><b>First-match tutorial</b><small>${tutorialDone()?'Finished or skipped.':'Shows tips during your next match.'}</small></div><button class="secondary" data-setting="tutorial">${tutorialDone()?'Show it again':'Reset tips'}</button></div><div class="setting"><div><b>Keyboard</b><small>Tab moves between cards and buttons, Enter or Space picks, and Escape skips the deal and pack reveals.</small></div></div></div>`;
 }
 $('settingsButton').onclick=()=>openDialog('SETTINGS',settingsHTML());
+$('fullTable').onclick=()=>{if(!authToken){toast('Sign in to see the leaderboard.');return}openLeaderboard('week')};
+$('dialogBody').addEventListener('click',e=>{const t=e.target.closest('[data-table]');if(t)openLeaderboard(t.dataset.table)});
 $('dialogBody').addEventListener('click',e=>{const b=e.target.closest('[data-setting]');if(!b)return;const k=b.dataset.setting;
  if(k==='sound'){setSound(!soundOn());syncSound();play('click')}
  if(k==='motion')setMotionPref(motionPref()==='reduced'?'auto':'reduced');
