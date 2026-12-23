@@ -825,3 +825,7 @@ footer{font-size:8px;line-height:1.6;flex-direction:column;gap:8px}
 .leaderboard.big tr.p1{background:#f6d46b14}.leaderboard.big tr.p2{background:#dfe6ee10}.leaderboard.big tr.p3{background:#e0a46b10}
 .leaderboard tr.gap td{text-align:center;color:var(--muted,#a9b5a0);padding:2px}
 .division-badge.mini{width:22px;height:25px;font-size:10px}
+/* Old / Updated switch (the Updated game lives at /v2/) */
+.version-toggle{display:inline-flex;border:1px solid var(--line,#33402f);border-radius:999px;overflow:hidden;font-size:11px;font-weight:800;letter-spacing:.5px}
+.version-toggle b,.version-toggle a{padding:6px 11px;color:inherit;text-decoration:none}
+.version-toggle b{background:var(--lime,#c6f45d);color:#111}

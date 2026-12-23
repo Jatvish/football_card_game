@@ -7,6 +7,7 @@ import {dirname,join} from 'node:path';
 import {attack,defense,evaluate,lineups,requiredCards,validateLineup,penaltyChance,abilityOutlook,GameError} from './public/engine.js';
 import {createDatabase,dbInternals} from './database.js';
 import {trainingBoost} from './public/economy.js';
+import {createV2} from './v2-server.js';
 const root=dirname(fileURLToPath(import.meta.url));
 export const db=JSON.parse(await readFile(join(root,'data/players.json'),'utf8'));
 export const database=await createDatabase(db.cards);
@@ -318,12 +319,12 @@ export const AUTH_LIMITS={loginPerUser:8,loginPerIp:30,loginWindowMs:15*60000,re
 
 export function createApp(options={}){
  const store=options.database===undefined?database:options.database;
- const rooms=new Map(),limits=createLimiter();
+ const rooms=new Map(),limits=createLimiter(),v2=createV2({db,draft,store,ratingDelta:won=>rankedRatingDelta('pro',won),validSquad:dbInternals.validSquad,trainingBoost});
  const cleanup=setInterval(()=>{for(const [c,r] of rooms)if(Date.now()-r.lastSeen>7200000){
    // An abandoned Ranked match counts as a loss instead of vanishing.
    if(r.mode==='ranked'&&r.rankAccount&&forfeit(r,r.rankAccount.player))persistInBackground(r,store);
    rooms.delete(c);
-  }limits.sweep()},60000);cleanup.unref();
+  }limits.sweep();v2.sweep()},60000);cleanup.unref();
  // JSON replies over 1 KB are gzipped when the browser accepts it (the match state is polled every 1.8 s).
  const json=(res,status,data)=>{
   const text=JSON.stringify(data),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Accept-Encoding'};
@@ -345,6 +346,8 @@ export function createApp(options={}){
     if(req.method!=='POST')return json(res,405,{error:'Use POST.'});
     if(req.headers.origin){let host=null;try{host=new URL(req.headers.origin).host}catch{}if(host!==req.headers.host)return json(res,403,{error:'Cross-origin request rejected.'})}
     const b=await body(req);
+    // The Updated game (toggle at the top of the page) has its own rooms and rules.
+    if(path.startsWith('/api/v2/')){if(path==='/api/v2/create'&&!limits.hit('create:'+clientIp(req),30,60000))return json(res,429,{error:'Room limit reached. Try again shortly.'});return json(res,200,await v2.handle(path,b))}
     if(path==='/api/auth/register'||path==='/api/auth/login'||path==='/api/auth/me'||path==='/api/auth/logout'||path==='/api/profile/squad'||path==='/api/rewards/spin'||path==='/api/rewards/open-pack'||path==='/api/leaderboard'||path.startsWith('/api/shop')||path==='/api/events'||path==='/api/events/claim'){
      if(!store)return json(res,503,{error:'Account and Ranked features need a PostgreSQL database. Add DATABASE_URL in your Render environment settings.'});
      const ip=clientIp(req);
@@ -432,7 +435,8 @@ export function createApp(options={}){
     runBot(r);persistInBackground(r,store);return json(res,200,snapshot(r,idx));
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Method not allowed.'});
-   const file=path==='/'?'index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','deal.js','economy.js','walkout.js','sound.js','stats.js','prefs.js','styles.css'].includes(file))return json(res,404,{error:'Not found.'});
+   if(path==='/v2')return res.writeHead(301,{Location:'/v2/'}),res.end();
+   const file=path==='/'?'index.html':path==='/v2/'?'v2/index.html':path.slice(1);const photo=/^players\/[A-Z][0-9]{2}\.webp$/.test(file);if(!photo&&!['index.html','app.js','engine.js','replay.js','deal.js','economy.js','walkout.js','sound.js','stats.js','prefs.js','styles.css','v2/index.html','v2/app.js','v2/rules.js','v2/v2.css'].includes(file))return json(res,404,{error:'Not found.'});
    return sendAsset(req,res,await asset(file),{'Content-Type':file.endsWith('.webp')?'image/webp':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':photo?'public, max-age=604800':'no-cache'});
   }catch(e){
    // Only messages written for players are sent back. Anything unexpected is
