@@ -3130,7 +3130,15 @@
           "to": "2006-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C01.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:12.12.2025_%E2%80%93_Cerim%C3%B4nia_de_lan%C3%A7amento_do_SBT_News_-_54980664160_(cropped2).jpg",
+        "author": "Lula Oficial",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "12.12.2025 – Cerimônia de lançamento do SBT News - 54980664160 (cropped2)"
+      }
     },
     {
       "id": "C02",
@@ -3188,7 +3196,15 @@
           "to": "2014-08"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C02.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Sammuel_Eto%27o_Fils_02.jpg",
+        "author": "BACHELOR45",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Sammuel Eto'o Fils 02"
+      }
     },
     {
       "id": "C03",
@@ -3246,7 +3262,15 @@
           "to": "2017-09"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C03.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Spain-Tahiti,_Confederations_Cup_2013_(02)_(Villa_crop).jpg",
+        "author": "Tânia Rêgo/ABr",
+        "license": "CC BY 3.0 br",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0/br/deed.en",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Spain-Tahiti, Confederations Cup 2013 (02) (Villa crop)"
+      }
     },
     {
       "id": "C04",
@@ -3316,7 +3340,15 @@
           "to": "2014-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C04.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Fernando_Torres_2017.jpg",
+        "author": "cristina cifuentes",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Fernando Torres 2017"
+      }
     },
     {
       "id": "C05",
@@ -3368,7 +3400,15 @@
           "to": "2014-08"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C05.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Didier_Drogba_(2019)_(cropped2).jpg",
+        "author": "Y.Leclercq©",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Didier Drogba (2019) (cropped2)"
+      }
     },
     {
       "id": "C06",
@@ -3426,7 +3466,15 @@
           "to": "2021-12"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C06.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Ag%C3%BCero_in_2018.jpg",
+        "author": "Кирилл Венедиктов",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Agüero in 2018"
+      }
     },
     {
       "id": "C07",
@@ -3478,7 +3526,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C07.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Harry_Kane_England_v_Ghana_23_June_2026-219_(cropped).jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Harry Kane England v Ghana 23 June 2026-219 (cropped)"
+      }
     },
     {
       "id": "C08",
@@ -3536,7 +3592,15 @@
           "to": "2012-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C08.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Andriy_Shevchenko_Volia_Space_03_(cropped).png",
+        "author": "Mms.gov.ua",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Andriy Shevchenko Volia Space 03 (cropped)"
+      }
     },
     {
       "id": "C09",
@@ -3582,7 +3646,15 @@
           "to": "2006-09"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C09.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:25th_Laureus_World_Sports_Awards_-_Ra%C3%BAl_-_240422_132916-2_(cropped).jpg",
+        "author": "Barcex",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "25th Laureus World Sports Awards - Raúl - 240422 132916-2 (cropped)"
+      }
     },
     {
       "id": "C10",
@@ -3640,7 +3712,15 @@
           "to": "2006-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C10.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Luis_Figo_2023.jpg",
+        "author": "Žan Kolman",
+        "license": "Public domain",
+        "licenseUrl": "",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Luis Figo 2023"
+      }
     },
     {
       "id": "C11",
@@ -3698,7 +3778,15 @@
           "to": "2017-10"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C11.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:2019147183036_2019-05-27_Fussball_1.FC_Kaiserslautern_vs_FC_Bayern_M%C3%BCnchen_-_Sven_-_1D_X_MK_II_-_0196_-_B70I8495_(cropped).jpg",
+        "author": "Sven Mandel",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "2019147183036 2019-05-27 Fussball 1.FC Kaiserslautern vs FC Bayern München - Sven - 1D X MK II - 0196 - B70I8495 (cropped)"
+      }
     },
     {
       "id": "C12",
@@ -3744,7 +3832,15 @@
           "to": "2014-03"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C12.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Franck_Ribery_2019_(cropped).jpg",
+        "author": "Sven Mandel",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Franck Ribery 2019 (cropped)"
+      }
     },
     {
       "id": "C13",
@@ -3796,7 +3892,15 @@
           "to": "2022-12"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C13.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Eden_Hazard_at_Baku_before_2019_UEFA_Europe_League_Final.jpg",
+        "author": "Fars Media Corporation",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Eden Hazard at Baku before 2019 UEFA Europe League Final"
+      }
     },
     {
       "id": "C14",
@@ -3854,7 +3958,15 @@
           "to": "2024-09"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C14.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:FRA-ARG_(10)_(cropped).jpg",
+        "author": "Антон Зайцев",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "FRA-ARG (10) (cropped)"
+      }
     },
     {
       "id": "C15",
@@ -3900,7 +4012,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C15.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Vin%C3%ADcius_J%C3%BAnior_Brazil_V_Morocco_13_June_2026-207_(cropped).jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Vinícius Júnior Brazil V Morocco 13 June 2026-207 (cropped)"
+      }
     },
     {
       "id": "C16",
@@ -3946,7 +4066,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C16.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Lamine_Yamal_France_v_Spain_7.24.26-142.jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Lamine Yamal France v Spain 7.24.26-142"
+      }
     },
     {
       "id": "C17",
@@ -4004,7 +4132,15 @@
           "to": "2000-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C17.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Dennis_Bergkamp_2014_(cropped).jpg",
+        "author": "Kieran Clarke",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Dennis Bergkamp 2014 (cropped)"
+      }
     },
     {
       "id": "C18",
@@ -4056,7 +4192,15 @@
           "to": "1992-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C18.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Marco_van_Basten_(2)_(cropped).jpg",
+        "author": "http://www.postproduktie.nl",
+        "license": "CC BY 2.5",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Marco van Basten (2) (cropped)"
+      }
     },
     {
       "id": "C19",
@@ -4108,7 +4252,15 @@
           "to": "2011-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C19.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Ruud_van_Nistelrooy_2017.jpg",
+        "author": "Ardfern",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Ruud van Nistelrooy 2017"
+      }
     },
     {
       "id": "C20",
@@ -4160,7 +4312,15 @@
           "to": "2017-03"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C20.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Loco-Fener_(10).jpg",
+        "author": "Елена Рыбакова",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Loco-Fener (10)"
+      }
     },
     {
       "id": "C21",
@@ -4212,7 +4372,15 @@
           "to": "2003-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C21.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Rivaldo.jpg",
+        "author": "Laura Cortizo/Portal da Copa",
+        "license": "CC BY 3.0 br",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0/br/deed.en",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Rivaldo"
+      }
     },
     {
       "id": "C22",
@@ -4258,7 +4426,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C22.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Son_Heung-min_NYCFC_v_LAFC_17_October_2026-057.jpg",
+        "author": "Bryan Berlin",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Son Heung-min NYCFC v LAFC 17 October 2026-057"
+      }
     },
     {
       "id": "C23",
@@ -4304,7 +4480,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C23.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Bukayo_Saka_England_v_Ghana_23_June_2026-057_(cropped).jpg",
+        "author": "Bryan Berlin",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Bukayo Saka England v Ghana 23 June 2026-057 (cropped)"
+      }
     },
     {
       "id": "C24",
@@ -4362,7 +4546,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C24.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Ousmane_Dembele_France_v_Senegal_16_June_2026-341_(cropped).jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Ousmane Dembele France v Senegal 16 June 2026-341 (cropped)"
+      }
     },
     {
       "id": "C25",
@@ -4408,7 +4600,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C25.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Lautaro_Martinez_Argentina_v_Spain_19_July_2026-049_(cropped).jpg",
+        "author": "Bryan Berlin",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Lautaro Martinez Argentina v Spain 19 July 2026-049 (cropped)"
+      }
     },
     {
       "id": "C26",
@@ -4466,7 +4666,15 @@
           "to": "2002-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C26.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Omar_Batistuta_(2).jpg",
+        "author": "Roberto Vicario",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Omar Batistuta (2)"
+      }
     },
     {
       "id": "C27",
@@ -4512,7 +4720,15 @@
           "to": "2008-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C27.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:25th_Laureus_World_Sports_Awards_-_Alessandro_Del_Piero_-_240421_155220_(cropped)_(cropped).jpg",
+        "author": "Barcex",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "25th Laureus World Sports Awards - Alessandro Del Piero - 240421 155220 (cropped) (cropped)"
+      }
     },
     {
       "id": "C28",
@@ -4558,7 +4774,15 @@
           "to": "2006-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C28.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:KL-2018_(4).jpg",
+        "author": "Антон Зайцев",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "KL-2018 (4)"
+      }
     },
     {
       "id": "C29",
@@ -4610,7 +4834,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C29.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Sadio_Mane_France_v_Senegal_16_June_2026-450.jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Sadio Mane France v Senegal 16 June 2026-450"
+      }
     },
     {
       "id": "C30",
@@ -4662,7 +4894,15 @@
           "to": "2005-04"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/C30.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Senadores_da_57%C2%AA_Legislatura_(52689451805)_(cropped_-_3x4).jpg",
+        "author": "Agência Senado from Brasilia, Brazil",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Senadores da 57ª Legislatura (52689451805) (cropped - 3x4)"
+      }
     },
     {
       "id": "D01",
@@ -4720,7 +4960,15 @@
           "to": "2016-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D01.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Kak%C3%A1_visited_Stadium_St._Petersburg.jpg",
+        "author": "Евгений Асмолов",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Kaká visited Stadium St. Petersburg"
+      }
     },
     {
       "id": "D02",
@@ -4772,7 +5020,15 @@
           "to": "2014-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D02.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Frank_Lampard_2019.jpg",
+        "author": "Fars Media Corporation",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Frank Lampard 2019"
+      }
     },
     {
       "id": "D03",
@@ -4824,7 +5080,15 @@
           "to": "2004-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D03.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:P_Scholes.jpg",
+        "author": "James Adams",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "P Scholes"
+      }
     },
     {
       "id": "D04",
@@ -4888,7 +5152,15 @@
           "to": "2009-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D04.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Patrick_Vieira_NYCFC_(cropped).JPG",
+        "author": "Simon Heseltine",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Patrick Vieira NYCFC (cropped)"
+      }
     },
     {
       "id": "D05",
@@ -4952,7 +5224,15 @@
           "to": "2008-10"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D05.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Clarence_Seedorf_Introductory_Press_Conferences,_2_June_2025_-_40_(cropped).jpg",
+        "author": "Mehr News Agency",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Clarence Seedorf Introductory Press Conferences, 2 June 2025 - 40 (cropped)"
+      }
     },
     {
       "id": "D06",
@@ -5010,7 +5290,15 @@
           "to": "2010-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D06.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:10._Tag_der_Legenden_2014_69.jpg",
+        "author": "Die Bildermacherei Cuxhaven, Kerstin Tietje",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "10. Tag der Legenden 2014 69"
+      }
     },
     {
       "id": "D07",
@@ -5068,7 +5356,15 @@
           "to": "2014-09"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D07.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Los_Caminos_del_f%C3%BAtbol._Xabi_Alonso_(39666778464)_(cropped).jpg",
+        "author": "DONOSTIA KULTURA",
+        "license": "CC BY-SA 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Los Caminos del fútbol. Xabi Alonso (39666778464) (cropped)"
+      }
     },
     {
       "id": "D08",
@@ -5120,7 +5416,15 @@
           "to": "2016-08"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D08.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Re-publica_23_-_Tag_3_(52957826298)_(cropped).jpg",
+        "author": "Anne Barth  /  re:publica",
+        "license": "CC BY-SA 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Re-publica 23 - Tag 3 (52957826298) (cropped)"
+      }
     },
     {
       "id": "D09",
@@ -5166,7 +5470,15 @@
           "to": "2024-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D09.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:FC_Red_Bull_Salzburg_gegen_Bayern_M%C3%BCnchen_(2025-01-06_Testspiel)_19.jpg",
+        "author": "Werner100359",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "FC Red Bull Salzburg gegen Bayern München (2025-01-06 Testspiel) 19"
+      }
     },
     {
       "id": "D10",
@@ -5224,7 +5536,15 @@
           "to": "2018-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D10.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Mesut_%C3%96zil_at_Baku_before_2019_UEFA_Europe_League_Final.jpg",
+        "author": "Fars Media Corporation",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Mesut Özil at Baku before 2019 UEFA Europe League Final"
+      }
     },
     {
       "id": "D11",
@@ -5276,7 +5596,15 @@
           "to": "2018-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D11.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:David_Silva_2017.jpg",
+        "author": "Кирилл Венедиктов",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "David Silva 2017"
+      }
     },
     {
       "id": "D12",
@@ -5328,7 +5656,15 @@
           "to": "2015-09"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D12.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Yaya_Tour%C3%A9_(cropped).jpg",
+        "author": "Puma",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Yaya Touré (cropped)"
+      }
     },
     {
       "id": "D13",
@@ -5392,7 +5728,15 @@
           "to": "2016-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D13.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:2023_-_Cesc_Fabregas_(cropped).jpg",
+        "author": "Web Summit",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "2023 - Cesc Fabregas (cropped)"
+      }
     },
     {
       "id": "D14",
@@ -5444,7 +5788,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D14.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Rodri_Argentina_v_Spain_19_July_2026-187_(cropped).jpg",
+        "author": "Bryan Berlin",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Rodri Argentina v Spain 19 July 2026-187 (cropped)"
+      }
     },
     {
       "id": "D15",
@@ -5490,7 +5842,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D15.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Pedri_France_v_Spain_7.24.26-245.jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Pedri France v Spain 7.24.26-245"
+      }
     },
     {
       "id": "D16",
@@ -5542,7 +5902,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D16.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:%D0%9C%D0%B0%D1%82%D1%87_%C2%AB%D0%94%D0%B8%D0%BD%D0%B0%D0%BC%D0%BE%C2%BB_-_%C2%AB%D0%91%D0%B0%D1%80%D1%81%D0%B5%D0%BB%D0%BE%D0%BD%D0%B0%C2%BB_0-1._2_%D0%BD%D0%BE%D1%8F%D0%B1%D1%80%D1%8F_2021_%D0%B3%D0%BE%D0%B4%D0%B0._II_%E2%80%94_1289671_(cropped).jpg",
+        "author": "ТОВ \"Динамоманія\"",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Матч «Динамо» - «Барселона» 0-1. 2 ноября 2021 года. II — 1289671 (cropped)"
+      }
     },
     {
       "id": "D17",
@@ -5588,7 +5956,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D17.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Federico_Valverde_2021_(cropped).jpg",
+        "author": "Real Madrid",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Federico Valverde 2021 (cropped)"
+      }
     },
     {
       "id": "D18",
@@ -5640,7 +6016,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D18.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Declan_Rice_England_v_Ghana_23_June_2026-150.jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Declan Rice England v Ghana 23 June 2026-150"
+      }
     },
     {
       "id": "D19",
@@ -5692,7 +6076,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D19.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Bruno_Fernandes_USMNT_v_Portugal_Mar_31_2026-27_(cropped).jpg",
+        "author": "Bryan Berlin",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Bruno Fernandes USMNT v Portugal Mar 31 2026-27 (cropped)"
+      }
     },
     {
       "id": "D20",
@@ -5744,7 +6136,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D20.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Bernardo_Silva_Croatia_v_Portugal_2_July_2026-238.jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Bernardo Silva Croatia v Portugal 2 July 2026-238"
+      }
     },
     {
       "id": "D21",
@@ -5808,7 +6208,15 @@
           "to": "2008-09"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D21.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Juan_Rom%C3%A1n_Riquelme_-_2019.jpg",
+        "author": "Todo Noticias",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Juan Román Riquelme - 2019"
+      }
     },
     {
       "id": "D22",
@@ -5860,7 +6268,15 @@
           "to": "2006-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D22.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Pavel_Nedv%C4%9Bd.jpg",
+        "author": "Pavel Lebeda",
+        "license": "CC BY-SA 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Pavel Nedvěd"
+      }
     },
     {
       "id": "D23",
@@ -5918,7 +6334,15 @@
           "to": "2000-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D23.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:2019_Lothar_Matth%C3%A4us.jpg",
+        "author": "Steffen Prößdorf",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "2019 Lothar Matthäus"
+      }
     },
     {
       "id": "D24",
@@ -5970,7 +6394,15 @@
           "to": "2004-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D24.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Rui_Costa_2026.jpg",
+        "author": "Ser!",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Rui Costa 2026"
+      }
     },
     {
       "id": "D25",
@@ -6016,7 +6448,15 @@
           "to": "2005-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D25.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Roy_keane_2014.jpg",
+        "author": "Irish Defence Forces from Ireland",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Roy keane 2014"
+      }
     },
     {
       "id": "D26",
@@ -6080,7 +6520,15 @@
           "to": "2024-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D26.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:20180602_FIFA_Friendly_Match_Austria_vs._Germany_%C4%B0lkay_G%C3%BCndo%C4%9Fan_850_0728_(cropped).jpg",
+        "author": "Granada",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "20180602 FIFA Friendly Match Austria vs. Germany İlkay Gündoğan 850 0728 (cropped)"
+      }
     },
     {
       "id": "D27",
@@ -6126,7 +6574,15 @@
           "to": "2017-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D27.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Daniele_De_Rossi_BGR-ITA_2012.jpg",
+        "author": "Biser Todorov (original picture), Mess (derivative work)",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Daniele De Rossi BGR-ITA 2012"
+      }
     },
     {
       "id": "D28",
@@ -6172,7 +6628,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D28.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Martin_Odegaard_France_v_Norway_26_June_26-014.jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Martin Odegaard France v Norway 26 June 26-014"
+      }
     },
     {
       "id": "D29",
@@ -6218,7 +6682,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/D29.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Jamal_Musiala_Ecuador_v_Germany_25_June_2026-174_(cropped).jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Jamal Musiala Ecuador v Germany 25 June 2026-174 (cropped)"
+      }
     },
     {
       "id": "E01",
@@ -6264,7 +6736,15 @@
           "to": "1977-02"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E01.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Franz_Beckenbauer_(1975).jpg",
+        "author": "Panini Group",
+        "license": "Public domain",
+        "licenseUrl": "",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Franz Beckenbauer (1975)"
+      }
     },
     {
       "id": "E02",
@@ -6334,7 +6814,15 @@
           "to": "2010-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E02.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Fabio_Cannavaro_2011.jpg",
+        "author": "Doha Stadium Plus Qatar",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Fabio Cannavaro 2011"
+      }
     },
     {
       "id": "E03",
@@ -6386,7 +6874,15 @@
           "to": "2006-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E03.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Alessandro_Nesta_as_Miami_FC_Manager.jpg",
+        "author": "Joerudi",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Alessandro Nesta as Miami FC Manager"
+      }
     },
     {
       "id": "E04",
@@ -6438,7 +6934,15 @@
           "to": "2006-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E04.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:LS3_1288_(53332367864)_(cropped).jpg",
+        "author": "Web Summit",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "LS3 1288 (53332367864) (cropped)"
+      }
     },
     {
       "id": "E05",
@@ -6490,7 +6994,15 @@
           "to": "2006-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E05.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Cafu_-_26.02.2026_-_Cerim%C3%B4nia_de_apresenta%C3%A7%C3%A3o_das_ta%C3%A7as_da_Copa_do_Mundo_de_2026.jpg",
+        "author": "Lula Oficial",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Cafu - 26.02.2026 - Cerimônia de apresentação das taças da Copa do Mundo de 2026"
+      }
     },
     {
       "id": "E06",
@@ -6536,7 +7048,15 @@
           "to": "2014-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E06.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Philipp_Lahm_auf_der_Berlinale_2024,_Ausschnitt.jpg",
+        "author": "Elena Ternovaja",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Philipp Lahm auf der Berlinale 2024, Ausschnitt"
+      }
     },
     {
       "id": "E07",
@@ -6582,7 +7102,15 @@
           "to": "2012-08"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E07.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:John_Terry_at_pro-am_Wentworth_golf_course_September_2023_(cropped).jpg",
+        "author": "ChristopherJClarke",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "John Terry at pro-am Wentworth golf course September 2023 (cropped)"
+      }
     },
     {
       "id": "E08",
@@ -6628,7 +7156,15 @@
           "to": "2011-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E08.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Web_Summit_2015_-_Dublin,_Ireland_-_22183056474_(cropped).jpg",
+        "author": "Web Summit",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Web Summit 2015 - Dublin, Ireland - 22183056474 (cropped)"
+      }
     },
     {
       "id": "E09",
@@ -6680,7 +7216,15 @@
           "to": "2011-10"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E09.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Vidi%C4%87_(cropped).jpg",
+        "author": "user:Biso",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Vidić (cropped)"
+      }
     },
     {
       "id": "E10",
@@ -6738,7 +7282,15 @@
           "to": "2014-03"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E10.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:ACole.JPG",
+        "author": "Football.ua",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "ACole"
+      }
     },
     {
       "id": "E11",
@@ -6796,7 +7348,15 @@
           "to": "2022-12"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E11.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:20180610_FIFA_Friendly_Match_Austria_vs._Brazil_Thiago_Silva_850_1582.jpg",
+        "author": "Granada",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "20180610 FIFA Friendly Match Austria vs. Brazil Thiago Silva 850 1582"
+      }
     },
     {
       "id": "E12",
@@ -6900,7 +7460,15 @@
           "to": "2023-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E13.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:20150616_-_Portugal_-_Italie_-_Gen%C3%A8ve_-_Leonardo_Bonucci_(cropped_2).jpg",
+        "author": "Clément Bucco-Lechat",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "20150616 - Portugal - Italie - Genève - Leonardo Bonucci (cropped 2)"
+      }
     },
     {
       "id": "E14",
@@ -6964,7 +7532,15 @@
           "to": "2021-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E14.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:2023-08-12_TSV_Schott_Mainz_gegen_Borussia_Dortmund_(DFB-Pokal_2023-24)_by_Sandro_Halank%E2%80%93103.jpg",
+        "author": "Sandro Halank, Wikimedia Commons, CC BY-SA 4.0",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "2023-08-12 TSV Schott Mainz gegen Borussia Dortmund (DFB-Pokal 2023-24) by Sandro Halank–103"
+      }
     },
     {
       "id": "E15",
@@ -7016,7 +7592,15 @@
           "to": "2018-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E15.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Jerome_Boateng_Training_2019-04-10_FC_Bayern_Muenchen-2_(cropped).jpg",
+        "author": "Rufus46",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Jerome Boateng Training 2019-04-10 FC Bayern Muenchen-2 (cropped)"
+      }
     },
     {
       "id": "E16",
@@ -7062,7 +7646,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E16.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Joshua_Kimmich_Ecuador_v_Germany_25_June_2026-149.jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Joshua Kimmich Ecuador v Germany 25 June 2026-149"
+      }
     },
     {
       "id": "E17",
@@ -7114,7 +7706,15 @@
           "to": "2004-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E17.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:25th_Laureus_World_Sports_Awards_-_Red_Carpet_-_Marcel_Desailly_-_240422_192752-3_(cropped).jpg",
+        "author": "Barcex",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "25th Laureus World Sports Awards - Red Carpet - Marcel Desailly - 240422 192752-3 (cropped)"
+      }
     },
     {
       "id": "E18",
@@ -7172,7 +7772,15 @@
           "to": "2008-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E18.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Lilian_Thuram_-_F%C3%A9vrier_2013.jpg",
+        "author": "Matthieu Riegler, CC-by",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Lilian Thuram - Février 2013"
+      }
     },
     {
       "id": "E19",
@@ -7218,7 +7826,15 @@
           "to": "1994-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E19.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Franco_baresi_panini_card_1979.jpg",
+        "author": "Unknown authorUnknown author",
+        "license": "Public domain",
+        "licenseUrl": "",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Franco baresi panini card 1979"
+      }
     },
     {
       "id": "E20",
@@ -7264,7 +7880,15 @@
           "to": "2002-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E20.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Fernando_Hierro_in_Spain-Iran_press_conference_2018-06-19.jpg",
+        "author": "Tasnim News Agency",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Fernando Hierro in Spain-Iran press conference 2018-06-19"
+      }
     },
     {
       "id": "E21",
@@ -7322,7 +7946,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E21.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Antonio_Rudiger_Ecuador_v_Germany_25_June_2026-002.jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Antonio Rudiger Ecuador v Germany 25 June 2026-002"
+      }
     },
     {
       "id": "E22",
@@ -7368,7 +8000,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E22.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:William_Saliba_France_v_Paraguay_4_July_2026-183.jpg",
+        "author": "Bryan Berlin",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "William Saliba France v Paraguay 4 July 2026-183"
+      }
     },
     {
       "id": "E23",
@@ -7414,7 +8054,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E23.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Alphonso_Davies_Canada_v_Qatar_18_June_2026-007_(cropped).jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Alphonso Davies Canada v Qatar 18 June 2026-007 (cropped)"
+      }
     },
     {
       "id": "E24",
@@ -7466,7 +8114,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E24.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Theo_Hernandez_France_v_Sweden_6.30.26-245.jpg",
+        "author": "Bryan Berlin",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Theo Hernandez France v Sweden 6.30.26-245"
+      }
     },
     {
       "id": "E25",
@@ -7518,7 +8174,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E25.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Marquinhos_Brazil_V_Morocco_13_June_2026-153_(cropped).jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Marquinhos Brazil V Morocco 13 June 2026-153 (cropped)"
+      }
     },
     {
       "id": "E26",
@@ -7564,7 +8228,15 @@
           "to": "2011-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/E26.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Metalist-Inter_(2).jpg",
+        "author": "Football.ua",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Metalist-Inter (2)"
+      }
     },
     {
       "id": "F01",
@@ -7616,7 +8288,15 @@
           "to": "2016-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F01.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Iker-Casillas-SportsTrade-2021-cropped.jpg",
+        "author": "Web Summit",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Iker-Casillas-SportsTrade-2021-cropped"
+      }
     },
     {
       "id": "F02",
@@ -7668,7 +8348,15 @@
           "to": "2016-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F02.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Arsenal_players_training_before_2019_UEFA_Europa_League_final_07_(cropped).jpg",
+        "author": "Fars Media Corporation",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Arsenal players training before 2019 UEFA Europa League final 07 (cropped)"
+      }
     },
     {
       "id": "F03",
@@ -7726,7 +8414,15 @@
           "to": "2008-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F03.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Van_der_Sar.png",
+        "author": "ТОВ \"Динамоманія\"",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Van der Sar"
+      }
     },
     {
       "id": "F04",
@@ -7772,7 +8468,15 @@
           "to": "2006-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F04.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:2022-07-30_Fu%C3%9Fball,_M%C3%A4nner,_DFL-Supercup,_RB_Leipzig_-_FC_Bayern_M%C3%BCnchen_1DX_3179_by_Stepro.jpg",
+        "author": "Steffen Prößdorf",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "2022-07-30 Fußball, Männer, DFL-Supercup, RB Leipzig - FC Bayern München 1DX 3179 by Stepro"
+      }
     },
     {
       "id": "F05",
@@ -7824,7 +8528,15 @@
           "to": "2001-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F05.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Peter_Schmeichel_2012-01-25_001.jpg",
+        "author": "Carlsberg",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Peter Schmeichel 2012-01-25 001"
+      }
     },
     {
       "id": "F06",
@@ -7870,7 +8582,15 @@
           "to": "2006-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F06.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Dida-wikipedia_(cropped_2).png",
+        "author": "NullReason",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Dida-wikipedia (cropped 2)"
+      }
     },
     {
       "id": "F07",
@@ -7916,7 +8636,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F07.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Jan_Oblak_2019.jpg",
+        "author": "Анна Нэсси",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Jan Oblak 2019"
+      }
     },
     {
       "id": "F08",
@@ -7968,7 +8696,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F08.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Ederson_Brazil_V_Morocco_13_June_2026-14_(cropped).jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Ederson Brazil V Morocco 13 June 2026-14 (cropped)"
+      }
     },
     {
       "id": "F09",
@@ -8026,7 +8762,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F09.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Norway_Italy_-_June_2025_A_17_(Gianluigi_Donnarumma).jpg",
+        "author": "MichaelEmilio",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Norway Italy - June 2025 A 17 (Gianluigi Donnarumma)"
+      }
     },
     {
       "id": "F10",
@@ -8078,7 +8822,15 @@
           "to": "2022-12"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F10.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Hugo_Lloris_NYCFC_v_LAFC_17_October_2026-053_(cropped).jpg",
+        "author": "Bryan Berlin",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Hugo Lloris NYCFC v LAFC 17 October 2026-053 (cropped)"
+      }
     },
     {
       "id": "F11",
@@ -8130,7 +8882,15 @@
           "to": "2020-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F11.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:David_de_Gea_2017.jpg",
+        "author": "Кирилл Венедиктов",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "David de Gea 2017"
+      }
     },
     {
       "id": "F12",
@@ -8182,7 +8942,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F12.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Emiliano_Martinez_Argentina_v_Spain_19_July_2026-269.jpg",
+        "author": "Bryan Berlin",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Emiliano Martinez Argentina v Spain 19 July 2026-269"
+      }
     },
     {
       "id": "F13",
@@ -8234,7 +9002,15 @@
           "to": "2014-06"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F13.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:V%C3%ADctor_Vald%C3%A9s_(2010).jpg",
+        "author": "Own work",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Víctor Valdés (2010)"
+      }
     },
     {
       "id": "F14",
@@ -8286,7 +9062,15 @@
           "to": "2026-11"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F14.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:Mike_Maignan_France_v_Norway_26_June_26-132_(cropped).jpg",
+        "author": "Bryan Berlin / WikiPortraits",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "Mike Maignan France v Norway 26 June 26-132 (cropped)"
+      }
     },
     {
       "id": "F15",
@@ -8344,7 +9128,15 @@
           "to": "2024-07"
         }
       ],
-      "photo": null
+      "photo": {
+        "src": "/players/F15.webp",
+        "source": "https://commons.wikimedia.org/wiki/File:FC_Salzburg_gegen_Inter_Mailand_(Testspiel_2023-08-09)_69.jpg",
+        "author": "Werner100359",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+        "changes": "Resized and converted to WebP; displayed with a crop.",
+        "title": "FC Salzburg gegen Inter Mailand (Testspiel 2023-08-09) 69"
+      }
     }
   ],
   "chemistry": {

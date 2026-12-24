@@ -55,7 +55,7 @@ The rules are in `public/v2/rules.js`, the rooms are in `v2-server.js` under `/a
 
 ## Player cards
 
-There are 150 cards: the original 50 with licensed photos, and 100 added in v3.0 (30 forwards, 29 midfielders, 26 defenders and 15 goalkeepers, from Beckenbauer and Van Basten to Yamal and Musiala). The new cards show a badge with the player's initials until licensed photos are added. Chemistry is rebuilt from every card's club and national-team windows, so the new players link with the original 50 (for example Eto'o with Messi, or Bergkamp with Henry at Arsenal). With the bigger pool, the defence baseline is 3 instead of 4, which keeps about half of attacks scoring.
+There are 150 cards: the original 50, and 100 added in v3.0 (30 forwards, 29 midfielders, 26 defenders and 15 goalkeepers, from Beckenbauer and Van Basten to Yamal and Musiala). Every card has a licensed photo except Giorgio Chiellini, who shows a badge with his initials. Chemistry is rebuilt from every card's club and national-team windows, so the new players link with the original 50 (for example Eto'o with Messi, or Bergkamp with Henry at Arsenal). With the bigger pool, the defence baseline is 3 instead of 4, which keeps about half of attacks scoring.
 
 ## Load speed
 

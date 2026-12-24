@@ -278,7 +278,7 @@ test('penalty-only practice starts directly in a shootout and AI handles only it
 });
 
 test('every player with a photo has a local WebP portrait and source/license credits',async()=>{
- assert.equal(db.cards.filter(c=>c.photo).length,50,'the original 50 keep their photos; the rest show initials');
+ const original=db.cards.filter(c=>/^[ABP]/.test(c.id));assert.equal(original.length,50);assert.ok(original.every(c=>c.photo),'the original 50 keep their photos; newer cards without one show initials');
  for(const c of db.cards.filter(c=>c.photo)){
   assert.match(c.photo.src,/^\/players\/[A-Z][0-9]{2}\.webp$/);assert.match(c.photo.source,/^https:\/\/commons.wikimedia.org\//);assert.ok(c.photo.author);assert.ok(c.photo.license);
   const bytes=await readFile(new URL('../public'+c.photo.src,import.meta.url));assert.equal(bytes.toString('ascii',0,4),'RIFF');assert.equal(bytes.toString('ascii',8,12),'WEBP');
