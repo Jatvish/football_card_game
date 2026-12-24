@@ -9,6 +9,7 @@ local shared = ReplicatedStorage:WaitForChild("FinalWhistle")
 local Engine = require(shared:WaitForChild("Engine"))
 local Cards = require(shared:WaitForChild("Cards"))
 local Shop = require(shared:WaitForChild("Shop"))
+local Photos = require(shared:WaitForChild("Photos"))
 local remote = shared:WaitForChild("MatchAction")
 local updates = shared:WaitForChild("MatchUpdate")
 local player = Players.LocalPlayer
@@ -75,29 +76,123 @@ local function initials(name)
   return out
 end
 
--- One card: OVR, position, initials, name and an optional note such as uses left.
+-- Card tiers, as on the website: border colour and the tint behind the portrait.
+local TIERS = {
+  {min = 97, name = "ICON", color = Color3.fromRGB(255, 241, 196), bg = Color3.fromRGB(74, 58, 24)},
+  {min = 96, name = "LEGEND", color = Color3.fromRGB(199, 155, 255), bg = Color3.fromRGB(46, 31, 74)},
+  {min = 94, name = "ELITE", color = Color3.fromRGB(111, 224, 208), bg = Color3.fromRGB(22, 58, 56)},
+  {min = 0, name = "GOLD", color = Color3.fromRGB(233, 200, 128), bg = Color3.fromRGB(58, 48, 21)},
+}
+local function tierOf(c) for _, t in ipairs(TIERS) do if c.ovr >= t.min then return t end end return TIERS[#TIERS] end
+local CARD_BG = Color3.fromRGB(15, 25, 18)
+local function gradient(parent, from, to, rotation)
+  return make("UIGradient", {Parent = parent, Rotation = rotation or 160, Color = ColorSequence.new(from, to)})
+end
+local function statsFor(c)
+  local s = c.stats
+  if c.category == "G" then return {{"REF", s.reflexes}, {"POS", s.gk_positioning}, {"1V1", s.one_on_one}, {"HAN", s.handling}, {"PAC", s.pace}, {"PAS", s.passing}} end
+  if c.category == "D" then return {{"PAC", s.pace}, {"TAC", s.tackling}, {"MAR", s.marking}, {"AWR", s.awareness}, {"STR", s.strength}, {"AIR", s.aerial}} end
+  return {{"FIN", s.finishing}, {"PAC", s.pace}, {"DRI", s.dribbling}, {"PAS", s.passing}, {"VIS", s.vision}, {"COM", s.composure}}
+end
+
+-- The portrait: the uploaded photo, or the player's initials on their tier colour.
+local function portrait(parent, c, size, position, textSize)
+  local t = tierOf(c)
+  local holder = make("Frame", {Parent = parent, Size = size, Position = position or UDim2.new(0, 0, 0, 0), BackgroundColor3 = t.bg, ClipsDescendants = true, BorderSizePixel = 0}, {corner(10)})
+  gradient(holder, t.bg:Lerp(Color3.fromRGB(255, 255, 255), .08), Color3.fromRGB(20, 30, 24), 160)
+  local image = Photos.image(c.id)
+  if image then
+    make("ImageLabel", {Parent = holder, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Crop})
+  else
+    make("TextLabel", {Parent = holder, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = initials(c.name), TextSize = textSize or 34, Font = Enum.Font.GothamBlack,
+      TextColor3 = t.color, TextTransparency = .15})
+  end
+  return holder
+end
+
+-- One card, laid out like the website's: portrait with rating, name, nation and peak season,
+-- six key stats, uses left and the ability. opts: onClick, picked, disabled, order, required, armed.
 local function card(parent, id, opts)
   opts = opts or {}
   local c = Cards.byId[id]
-  local w = opts.small and 92 or 112
-  local f = make(opts.onClick and "TextButton" or "Frame", {Parent = parent, LayoutOrder = opts.order or nextOrder(), Size = UDim2.fromOffset(w, opts.small and 124 or 150),
-    BackgroundColor3 = opts.picked and Color3.fromRGB(46, 66, 30) or Color3.fromRGB(28, 42, 33)}, {corner(12), stroke(opts.picked and C.lime or TIER(c.ovr), opts.picked and 3 or 1.5)})
-  if opts.onClick then f.Text = ""; f.AutoButtonColor = true; f.Active = not opts.disabled; f.Activated:Connect(function() if not opts.disabled and not busy then opts.onClick() end end) end
-  if opts.disabled then f.BackgroundTransparency = .5 end
-  -- A soft tier-coloured glow from the top, like the website's card faces.
-  make("UIGradient", {Parent = f, Rotation = 90, Color = ColorSequence.new(TIER(c.ovr):Lerp(Color3.fromRGB(28, 42, 33), .78), Color3.fromRGB(20, 30, 24))})
-  if c.ability and not opts.small then
-    make("TextLabel", {Parent = f, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(18, 18), BackgroundColor3 = C.lime, Text = "★", TextSize = 11,
-      Font = Enum.Font.GothamBlack, TextColor3 = C.dark}, {corner(9)})
+  local t = tierOf(c)
+  local f = make(opts.onClick and "TextButton" or "Frame", {Parent = parent, LayoutOrder = opts.order or nextOrder(), Size = UDim2.fromOffset(156, 236),
+    BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0}, {corner(12), stroke(opts.picked and C.lime or opts.armed and C.blue or t.color, opts.picked and 3 or 2)})
+  gradient(f, t.bg, CARD_BG, 160)
+  if opts.onClick then f.Text = ""; f.AutoButtonColor = false; f.Active = not opts.disabled; f.Activated:Connect(function() if not opts.disabled and not busy then opts.onClick() end end) end
+  local pic = portrait(f, c, UDim2.new(1, -8, 0, 104), UDim2.fromOffset(4, 4), 40)
+  make("TextLabel", {Parent = pic, BackgroundTransparency = 1, Position = UDim2.fromOffset(8, 4), Size = UDim2.fromOffset(60, 28), Text = tostring(c.ovr), TextSize = 26, Font = Enum.Font.GothamBlack,
+    TextColor3 = t.color, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = .55, ZIndex = 2})
+  make("TextLabel", {Parent = pic, BackgroundTransparency = 1, Position = UDim2.fromOffset(9, 31), Size = UDim2.fromOffset(60, 12), Text = c.position, TextSize = 11, Font = Enum.Font.GothamBold,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = .6, ZIndex = 2})
+  if opts.required then
+    make("TextLabel", {Parent = pic, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(74, 16), BackgroundColor3 = C.gold, Text = "PLAY NOW",
+      TextSize = 9, Font = Enum.Font.GothamBlack, TextColor3 = C.dark, ZIndex = 2}, {corner(8)})
   end
-  make("TextLabel", {Parent = f, BackgroundTransparency = 1, Position = UDim2.fromOffset(8, 4), Size = UDim2.fromOffset(50, 26), Text = tostring(c.ovr), TextSize = 22, Font = Enum.Font.GothamBlack, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left})
-  make("TextLabel", {Parent = f, BackgroundTransparency = 1, Position = UDim2.fromOffset(8, 28), Size = UDim2.fromOffset(50, 14), Text = c.position, TextSize = 11, Font = Enum.Font.GothamBold, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left})
-  make("TextLabel", {Parent = f, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, opts.small and 30 or 36), Size = UDim2.fromOffset(opts.small and 40 or 52, opts.small and 40 or 52),
-    BackgroundColor3 = Color3.fromRGB(18, 28, 22), Text = initials(c.name), TextSize = opts.small and 16 or 20, Font = Enum.Font.GothamBlack, TextColor3 = C.lime}, {corner(30)})
-  make("TextLabel", {Parent = f, BackgroundTransparency = 1, Position = UDim2.new(0, 6, 1, opts.note and -44 or -30), Size = UDim2.new(1, -12, 0, 26), Text = c.name, TextSize = 12, Font = Enum.Font.GothamBold,
-    TextColor3 = C.text, TextWrapped = true, TextScaled = false, TextTruncate = Enum.TextTruncate.AtEnd})
-  if opts.note then make("TextLabel", {Parent = f, BackgroundTransparency = 1, Position = UDim2.new(0, 6, 1, -18), Size = UDim2.new(1, -12, 0, 14), Text = opts.note, TextSize = 10, Font = Enum.Font.GothamBold, TextColor3 = opts.noteColor or C.muted}) end
+  local body = make("Frame", {Parent = f, BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 112), Size = UDim2.new(1, -20, 1, -116)})
+  make("TextLabel", {Parent = body, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 17), Text = c.name, TextSize = 14, Font = Enum.Font.GothamBold, TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd})
+  make("TextLabel", {Parent = body, BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 0, 12), Text = c.nation .. (c.peak ~= "" and (" / " .. c.peak) or ""),
+    TextSize = 10, Font = Enum.Font.Gotham, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd})
+  local grid = make("Frame", {Parent = body, BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 0, 34)},
+    {make("UIGridLayout", {CellSize = UDim2.new(1 / 3, -2, 0, 16), CellPadding = UDim2.fromOffset(2, 2), SortOrder = Enum.SortOrder.LayoutOrder})})
+  for i, st in ipairs(statsFor(c)) do
+    local cell = make("Frame", {Parent = grid, LayoutOrder = i, BackgroundTransparency = 1})
+    make("TextLabel", {Parent = cell, BackgroundTransparency = 1, Size = UDim2.new(0, 20, 1, 0), Text = tostring(st[2]), TextSize = 12, Font = Enum.Font.GothamBlack, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left})
+    make("TextLabel", {Parent = cell, BackgroundTransparency = 1, Position = UDim2.fromOffset(21, 1), Size = UDim2.new(1, -21, 1, 0), Text = st[1], TextSize = 9, Font = Enum.Font.GothamBold, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left})
+  end
+  if opts.uses then
+    local cap, left = opts.uses[2], opts.uses[1]
+    for i = 1, cap do
+      make("Frame", {Parent = body, Position = UDim2.fromOffset((i - 1) * 18, 76), Size = UDim2.fromOffset(14, 4), BackgroundColor3 = i <= left and C.lime or C.line, BorderSizePixel = 0}, {corner(2)})
+    end
+    make("TextLabel", {Parent = body, BackgroundTransparency = 1, Position = UDim2.fromOffset(cap * 18 + 4, 71), Size = UDim2.fromOffset(70, 14), Text = left .. "/" .. cap .. " uses",
+      TextSize = 9, Font = Enum.Font.GothamBold, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left})
+  end
+  local ab = Engine.ABILITIES[c.ability]
+  if ab then
+    make("Frame", {Parent = body, Position = UDim2.new(0, -10, 1, -22), Size = UDim2.new(1, 20, 0, 1), BackgroundColor3 = C.line, BorderSizePixel = 0})
+    make("TextLabel", {Parent = body, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 1, -18), Size = UDim2.new(.58, 0, 0, 16), Text = ab.name, TextSize = 9, Font = Enum.Font.GothamBold,
+      TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd})
+    local status = opts.abilityStatus or "✦ READY"
+    make("TextLabel", {Parent = body, BackgroundTransparency = 1, Position = UDim2.new(.58, 0, 1, -18), Size = UDim2.new(.42, 0, 0, 16), Text = status, TextSize = 10, Font = Enum.Font.GothamBlack,
+      TextColor3 = status == "USED" and C.muted or opts.armed and C.blue or t.color, TextXAlignment = Enum.TextXAlignment.Right})
+  end
+  if opts.disabled then
+    make("Frame", {Parent = f, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.bg, BackgroundTransparency = .35, ZIndex = 3}, {corner(12)})
+  end
   return f
+end
+
+-- A compact card for lineups, results and penalties: portrait, rating, name and a label.
+local function miniCard(parent, id, label, opts)
+  opts = opts or {}
+  local c = Cards.byId[id]
+  local t = tierOf(c)
+  local f = make(opts.onClick and "TextButton" or "Frame", {Parent = parent, LayoutOrder = opts.order or nextOrder(), Size = UDim2.fromOffset(opts.width or 108, opts.height or 150),
+    BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0}, {corner(12), stroke(opts.picked and C.lime or opts.color or t.color, opts.picked and 3 or 2)})
+  gradient(f, t.bg, CARD_BG, 160)
+  if opts.onClick then f.Text = ""; f.AutoButtonColor = false; f.Activated:Connect(function() if not busy then opts.onClick() end end) end
+  local pic = portrait(f, c, UDim2.new(1, -8, .62, -4), UDim2.fromOffset(4, 4), 28)
+  make("TextLabel", {Parent = pic, BackgroundTransparency = 1, Position = UDim2.fromOffset(6, 2), Size = UDim2.fromOffset(40, 22), Text = tostring(c.ovr), TextSize = 20, Font = Enum.Font.GothamBlack,
+    TextColor3 = t.color, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = .55, ZIndex = 2})
+  make("TextLabel", {Parent = pic, BackgroundTransparency = 1, Position = UDim2.fromOffset(7, 23), Size = UDim2.fromOffset(40, 11), Text = c.position, TextSize = 10, Font = Enum.Font.GothamBold,
+    TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = .6, ZIndex = 2})
+  make("TextLabel", {Parent = f, BackgroundTransparency = 1, Position = UDim2.new(0, 6, .62, 4), Size = UDim2.new(1, -12, 0, 16), Text = c.name, TextSize = 12, Font = Enum.Font.GothamBold,
+    TextColor3 = C.text, TextTruncate = Enum.TextTruncate.AtEnd})
+  if label then make("TextLabel", {Parent = f, BackgroundTransparency = 1, Position = UDim2.new(0, 6, 1, -22), Size = UDim2.new(1, -12, 0, 14), Text = string.upper(label), TextSize = 9,
+    Font = Enum.Font.GothamBlack, TextColor3 = opts.labelColor or C.lime, TextTruncate = Enum.TextTruncate.AtEnd}) end
+  return f
+end
+
+-- Cards fly in one after another, like the website's deal.
+local function dealIn(frames)
+  for i, f in ipairs(frames) do
+    local scale = make("UIScale", {Parent = f, Scale = .7})
+    f.Rotation = (i % 2 == 0) and 6 or -6
+    TweenService:Create(scale, TweenInfo.new(.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, (i - 1) * .04), {Scale = 1}):Play()
+    TweenService:Create(f, TweenInfo.new(.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, (i - 1) * .04), {Rotation = 0}):Play()
+  end
 end
 
 -- Screen skeleton: a centred, scrolling column.
@@ -242,87 +337,194 @@ local function shopScreen()
   button(column, "Close", lobby, false)
 end
 
+-- Photo credits: the licences ask for the photographer and licence wherever a photo is shown.
+local function creditsScreen()
+  clear()
+  text(column, "PHOTO CREDITS", 30, C.lime, true)
+  local p = panel(column)
+  local n = 0
+  for _, c in ipairs(Cards.list) do
+    if Photos.ids[c.id] and c.credit ~= "" then n = n + 1; text(p, c.name .. ": " .. c.credit, 13, C.muted) end
+  end
+  if n == 0 then text(p, "Player photos haven't been uploaded to Roblox yet, so cards show initials.", 14, C.muted) end
+  button(column, "Close", lobby, false)
+end
+
 local OPEN = {
   quick = function() queueFor("quick") end, ranked = function() queueFor("ranked") end,
-  coach = function() show(practiceScreen) end, shop = function() show(shopScreen) end,
+  coach = function() show(practiceScreen) end, shop = function() show(shopScreen) end, credits = function() show(creditsScreen) end,
 }
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
   local open = OPEN[prompt:GetAttribute("Open")]
   if open and not state and not busy then open() end
 end)
-for _, b in ipairs({{"Quick Match", "quick"}, {"Ranked", "ranked"}, {"Coach AI", "coach"}, {"Shop", "shop"}}) do button(hudMenu, b[1], OPEN[b[2]], b[2] == "quick") end
+for _, b in ipairs({{"Quick Match", "quick"}, {"Ranked", "ranked"}, {"Coach AI", "coach"}, {"Shop", "shop"}, {"Credits", "credits"}}) do button(hudMenu, b[1], OPEN[b[2]], b[2] == "quick") end
 hudCancel.Activated:Connect(function() send("unqueue", {}) end)
 
+-- Small pieces shared by the match screens.
+local function eyebrow(parent, str, color) local l = text(parent, string.upper(str), 11, color or C.lime, true) l.Font = Enum.Font.GothamBold return l end
+local function badge(parent, str, color)
+  local b = make("TextLabel", {Parent = parent, LayoutOrder = nextOrder(), AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 24), BackgroundTransparency = 1, Text = "  " .. str .. "  ",
+    TextSize = 11, Font = Enum.Font.GothamBold, TextColor3 = color}, {corner(5), stroke(color)})
+  return b
+end
+local function crest(parent, name, side, position)
+  local letters = initials(name ~= "" and name or "?")
+  local f = make("Frame", {Parent = parent, AnchorPoint = Vector2.new(.5, 0), Position = position, Size = UDim2.fromOffset(46, 52), BackgroundColor3 = side == 1 and C.lime or C.blue}, {corner(10)})
+  gradient(f, Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 170, 170), 90)
+  make("TextLabel", {Parent = f, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = letters, TextSize = 17, Font = Enum.Font.GothamBlack, TextColor3 = Color3.fromRGB(16, 32, 20)})
+end
+-- A row of label and value, like the website's strength lines.
+local function statLine(parent, label, value, color)
+  local r = make("Frame", {Parent = parent, LayoutOrder = nextOrder(), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30)})
+  make("TextLabel", {Parent = r, BackgroundTransparency = 1, Size = UDim2.new(.7, 0, 1, 0), Text = label, TextSize = 14, Font = Enum.Font.Gotham, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left})
+  make("TextLabel", {Parent = r, BackgroundTransparency = 1, Position = UDim2.fromScale(.7, 0), Size = UDim2.new(.3, 0, 1, 0), Text = value, TextSize = 15, Font = Enum.Font.GothamBlack, TextColor3 = color or C.text, TextXAlignment = Enum.TextXAlignment.Right})
+  make("Frame", {Parent = r, Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.line, BorderSizePixel = 0})
+end
+
+local lastScore, scorePopFor = nil, nil
 local function scoreboard()
-  local p = panel(column)
   local you, them = state.you, 3 - state.you
+  local meta = make("Frame", {Parent = column, LayoutOrder = nextOrder(), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30)})
+  local modeName = state.ranked and "RANKED" or state.vsBot and "COACH AI" or "1V1"
+  modeName = modeName .. " / " .. (state.mode == "full" and "TACTICAL MATCH" or state.mode == "penalties" and "PENALTIES" or "QUICK MATCH")
+  make("TextLabel", {Parent = meta, BackgroundTransparency = 1, Size = UDim2.new(.4, 0, 1, 0), Text = modeName, TextSize = 12, Font = Enum.Font.GothamBold, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left})
   local status
   if state.stage == "ended" then status = "FULL TIME"
   elseif state.stage == "shootout" then status = "PENALTIES"
-  else status = "POSSESSION " .. math.min(state.turn + 1, state.turnLimit) .. " / " .. state.turnLimit end
-  text(p, state.names[you] .. "   " .. state.scores[you] .. " : " .. state.scores[them] .. "   " .. state.names[them], 24, C.text, true).TextXAlignment = Enum.TextXAlignment.Center
-  text(p, status, 12, C.muted, true).TextXAlignment = Enum.TextXAlignment.Center
-  local leave = button(p, "Leave match", function() send("leave", {}) end, false)
-  leave.Size = UDim2.new(0, 140, 0, 34); leave.TextSize = 13
+  else status = "POSSESSION " .. math.min(state.turn + (state.phase == "result" and 0 or 1), state.turnLimit) .. " / " .. state.turnLimit end
+  make("TextLabel", {Parent = meta, BackgroundTransparency = 1, Position = UDim2.fromScale(.3, 0), Size = UDim2.new(.4, 0, 1, 0), Text = status, TextSize = 12, Font = Enum.Font.GothamBold, TextColor3 = C.muted})
+  if state.stage ~= "ended" then
+    local leave = make("TextButton", {Parent = meta, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(.3, 0, 1, 0), BackgroundTransparency = 1, Text = "Leave match ↗",
+      TextSize = 14, Font = Enum.Font.GothamBold, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Right})
+    leave.Activated:Connect(function() if not busy then send("leave", {}) end end)
+  end
+  local board = make("Frame", {Parent = column, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 150), BackgroundColor3 = Color3.fromRGB(255, 255, 255)}, {corner(14), stroke(C.line)})
+  gradient(board, Color3.fromRGB(30, 46, 34), Color3.fromRGB(18, 26, 21), 90)
+  for side, idx in ipairs({you, them}) do
+    local x = side == 1 and .2 or .8
+    crest(board, state.names[idx], side, UDim2.new(x, 0, 0, 18))
+    make("TextLabel", {Parent = board, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(x, 0, 0, 78), Size = UDim2.new(.36, 0, 0, 24), BackgroundTransparency = 1, Text = state.names[idx],
+      TextSize = 20, Font = Enum.Font.GothamBlack, TextColor3 = C.text, TextTruncate = Enum.TextTruncate.AtEnd})
+    make("TextLabel", {Parent = board, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(x, 0, 0, 106), Size = UDim2.new(.36, 0, 0, 14), BackgroundTransparency = 1,
+      Text = side == 1 and "YOU" or (state.vsBot and "COACH AI" or "RIVAL"), TextSize = 11, Font = Enum.Font.GothamBold, TextColor3 = C.muted})
+  end
+  local scores = state.stage == "shootout" and state.shootout and state.shootout.scores or state.scores
+  local key = scores[you] .. ":" .. scores[them]
+  local score = make("TextLabel", {Parent = board, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 34), Size = UDim2.fromOffset(220, 56), BackgroundTransparency = 1,
+    Text = scores[you] .. " : " .. scores[them], TextSize = 48, Font = Enum.Font.GothamBlack, TextColor3 = C.text})
+  make("TextLabel", {Parent = board, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 92), Size = UDim2.fromOffset(260, 14), BackgroundTransparency = 1,
+    Text = state.stage == "shootout" and "PENALTY SHOOTOUT" or (state.attacker == you and "YOU HAVE THE BALL" or state.attacker and "THEY HAVE THE BALL" or ""), TextSize = 10, Font = Enum.Font.GothamBold, TextColor3 = C.muted})
+  -- Bar along the bottom in each side's colour.
+  make("Frame", {Parent = board, Position = UDim2.new(0, 0, 1, -3), Size = UDim2.new(.5, 0, 0, 3), BackgroundColor3 = C.lime, BorderSizePixel = 0})
+  make("Frame", {Parent = board, Position = UDim2.new(.5, 0, 1, -3), Size = UDim2.new(.5, 0, 0, 3), BackgroundColor3 = C.blue, BorderSizePixel = 0})
+  -- A new goal pops the score once the replay has played.
+  if lastScore and lastScore ~= key and scorePopFor ~= key then
+    scorePopFor = key
+    local scale = make("UIScale", {Parent = score, Scale = 1})
+    TweenService:Create(scale, TweenInfo.new(.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 1, true, state.phase == "result" and 2.4 or .1), {Scale = 1.35}):Play()
+  end
+  lastScore = key
+  -- Possession progress, one segment per possession.
+  if state.stage ~= "shootout" and state.turnLimit > 0 then
+    local bar = make("Frame", {Parent = column, LayoutOrder = nextOrder(), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 4)}, {list(4, true, false)})
+    for i = 1, state.turnLimit do
+      local h = state.history[i]
+      local color = C.line
+      if h then color = h.goal and (h.attacker == you and C.lime or C.red) or C.muted end
+      make("Frame", {Parent = bar, LayoutOrder = i, Size = UDim2.new(1 / state.turnLimit, -4, 1, 0), BackgroundColor3 = color, BorderSizePixel = 0}, {corner(2)})
+    end
+  end
 end
 
 local function usesLeft(id) return state.cap - (state.uses[id] or 0) end
 local function cardsByIds(ids) local out = {} for i, id in ipairs(ids) do out[i] = Cards.byId[id] end return out end
+local function title(parent, str, sub, tag, tagColor)
+  local head = make("Frame", {Parent = parent, LayoutOrder = nextOrder(), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34)})
+  make("TextLabel", {Parent = head, BackgroundTransparency = 1, Size = UDim2.new(.75, 0, 1, 0), Text = str, TextSize = 26, Font = Enum.Font.GothamBlack, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left})
+  if tag then
+    local b = make("TextLabel", {Parent = head, AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, 0, .5, 0), Size = UDim2.fromOffset(104, 26), BackgroundTransparency = 1, Text = tag,
+      TextSize = 11, Font = Enum.Font.GothamBold, TextColor3 = tagColor}, {corner(5), stroke(tagColor)})
+  end
+  if sub then text(parent, sub, 14, C.muted) end
+end
+-- Striped pitch background, used behind the role slots and the replay.
+local function stripes(parent, count)
+  for i = 0, count - 1 do
+    make("Frame", {Parent = parent, Position = UDim2.fromScale(i / count, 0), Size = UDim2.fromScale(1 / count, 1), BorderSizePixel = 0,
+      BackgroundColor3 = i % 2 == 0 and Color3.fromRGB(35, 74, 46) or Color3.fromRGB(40, 82, 52)})
+  end
+end
 
 local function selectScreen()
   local p = panel(column)
   local attacking = state.kind == "attack"
-  text(p, attacking and "YOU ATTACK" or "YOU DEFEND", 12, attacking and C.lime or C.blue, true)
-  if state.submitted then text(p, "Locked in. Waiting for " .. rivalName() .. "…", 18, C.text, true) return end
-  text(p, attacking and "Pick a Finisher, a Creator and a Runner." or "Pick two defenders and a keeper.", 18, C.text, true)
-  if state.turn < 2 then
-    text(p, attacking and "Tip: strikers suit Finisher, midfielders suit Creator and wingers suit Runner. Teammates with a link add chemistry. A ★ card has an ability you can arm once per match."
-      or "Tip: pick defenders who can handle their attackers' pace and dribbling. A centre-back with a full-back gives +2 shape. You choose who to mark after both lineups are shown.", 13, C.muted)
+  if state.submitted then
+    title(p, "Locked in.", "Waiting for " .. rivalName() .. " to choose. Lineups stay hidden until both managers lock in.", attacking and "ATTACKING" or "DEFENDING", attacking and C.lime or C.blue)
+    return
   end
+  title(p, attacking and "Build your attack." or "Set your defence.",
+    attacking and "Choose your three roles, then add players below. Tap a chosen player to take them out." or "Pick two defenders and a keeper. You choose who to mark after both lineups are shown.",
+    attacking and "ATTACKING" or "DEFENDING", attacking and C.lime or C.blue)
   if #state.required > 0 then
     local names = {}
     for _, id in ipairs(state.required) do table.insert(names, Cards.byId[id].name) end
-    text(p, "Must play now so every card finishes its uses: " .. table.concat(names, ", "), 13, C.gold)
+    text(p, "Play now so every card finishes its uses: " .. table.concat(names, ", "), 13, C.gold, true)
   end
   local roles = attacking and ATTACK_ROLES or DEFENSE_ROLES
-  local slotRow = row(p)
+  -- Role slots on a strip of pitch.
+  local strip = make("Frame", {Parent = p, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 160), BackgroundColor3 = C.panel, ClipsDescendants = true}, {corner(12), stroke(C.line)})
+  stripes(strip, 8)
+  local slotRow = make("Frame", {Parent = strip, BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 12), Size = UDim2.new(1, -24, 1, -24)}, {list(10, true, true)})
   for i = 1, 3 do
-    local holder = make("Frame", {Parent = slotRow, LayoutOrder = i, BackgroundTransparency = 1, Size = UDim2.fromOffset(120, 0), AutomaticSize = Enum.AutomaticSize.Y}, {list(4)})
-    text(holder, string.upper(roles[i]), 11, C.muted, true)
     local id = draft.slots[i]
+    local slot = make("TextButton", {Parent = slotRow, LayoutOrder = i, Size = UDim2.new(1 / 3, -7, 1, 0), BackgroundColor3 = Color3.fromRGB(16, 32, 22), BackgroundTransparency = .1, Text = "", AutoButtonColor = false},
+      {corner(10), stroke(id and C.lime or C.line, id and 2 or 1)})
+    make("TextLabel", {Parent = slot, BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 10), Size = UDim2.new(1, -24, 0, 12), Text = i .. " / " .. string.upper(roles[i]), TextSize = 10,
+      Font = Enum.Font.GothamBold, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left})
     if id then
-      card(holder, id, {picked = true, onClick = function() draft.slots[i] = nil; draft.armed[id] = nil; render() end})
       local c = Cards.byId[id]
+      local score = (attacking and Engine.roleScore(c, i)) or (i == 3 and Engine.gScore(c) or Engine.dScore(c))
+      make("TextLabel", {Parent = slot, BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 20), Text = c.name, TextSize = 16, Font = Enum.Font.GothamBlack,
+        TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd})
+      make("TextLabel", {Parent = slot, BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 54), Size = UDim2.new(1, -24, 0, 14), Text = string.format("%.1f role score", score), TextSize = 12,
+        Font = Enum.Font.GothamBold, TextColor3 = C.lime, TextXAlignment = Enum.TextXAlignment.Left})
       if c.ability and not Engine.contains(state.spent, id) then
-        local lineup = {}
-        for k = 1, 3 do lineup[k] = draft.slots[k] and Cards.byId[draft.slots[k]] or nil end
-        local outlook = Engine.abilityOutlook(c, i, state.kind, (lineup[1] and lineup[2] and lineup[3]) and lineup or {})
-        local ab = Engine.ABILITIES[c.ability]
-        local b = button(holder, (draft.armed[id] and "Armed: " or "Arm: ") .. ab.name, function() draft.armed[id] = not draft.armed[id] or nil; render() end, draft.armed[id], nil)
-        b.Size = UDim2.new(1, 0, 0, 40); b.TextSize = 11; b.TextWrapped = true
-        text(holder, outlook == "ready" and "Will trigger here" or outlook == "never" and "Can't trigger here" or "Depends on their lineup", 10, outlook == "ready" and C.lime or outlook == "never" and C.red or C.muted)
-      elseif c.ability then
-        text(holder, "Ability used", 10, C.muted)
+        local full = {}
+        for k = 1, 3 do full[k] = draft.slots[k] and Cards.byId[draft.slots[k]] or nil end
+        local outlook = Engine.abilityOutlook(c, i, state.kind, (full[1] and full[2] and full[3]) and full or {})
+        local armed = draft.armed[id]
+        local chip = make("TextButton", {Parent = slot, Position = UDim2.new(0, 10, 1, -36), Size = UDim2.new(1, -20, 0, 26), BackgroundColor3 = armed and Color3.fromRGB(23, 60, 90) or Color3.fromRGB(42, 36, 18),
+          Text = (armed and "✦ ARMED · " or "✦ ") .. Engine.ABILITIES[c.ability].name, TextSize = 10, Font = Enum.Font.GothamBold, TextColor3 = armed and C.blue or C.gold, TextTruncate = Enum.TextTruncate.AtEnd},
+          {corner(13), stroke(armed and C.blue or Color3.fromRGB(120, 96, 40))})
+        chip.Activated:Connect(function() if not busy then draft.armed[id] = not draft.armed[id] or nil; render() end end)
+        make("TextLabel", {Parent = slot, BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 76), Size = UDim2.new(1, -24, 0, 12),
+          Text = outlook == "ready" and "WILL TRIGGER" or outlook == "never" and "CAN'T TRIGGER HERE" or "DEPENDS ON OPPONENT", TextSize = 9, Font = Enum.Font.GothamBold,
+          TextColor3 = outlook == "ready" and C.lime or outlook == "never" and C.red or C.muted, TextXAlignment = Enum.TextXAlignment.Left})
       end
+      slot.Activated:Connect(function() if not busy then draft.slots[i] = nil; draft.armed[id] = nil; render() end end)
     else
-      make("TextLabel", {Parent = holder, LayoutOrder = nextOrder(), Size = UDim2.fromOffset(112, 150), BackgroundColor3 = Color3.fromRGB(18, 28, 22), Text = "Tap a card", TextColor3 = C.muted, TextSize = 13, Font = Enum.Font.Gotham}, {corner(12), stroke(C.line)})
+      make("TextLabel", {Parent = slot, BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 34), Size = UDim2.new(1, -24, 0, 18), Text = "Tap a card below", TextSize = 14, Font = Enum.Font.Gotham,
+        TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left})
     end
   end
   local full = draft.slots[1] and draft.slots[2] and draft.slots[3]
   if full then
     local chosen = cardsByIds({draft.slots[1], draft.slots[2], draft.slots[3]})
     local v = (attacking and Engine.attack or Engine.defense)(chosen, Cards.chemistry)
-    text(p, string.format("%s %.1f · chemistry +%d · shape %+d", attacking and "Attack" or "Defence", v.value, v.chemistry, v.shape), 15, C.lime, true)
+    statLine(p, "Lineup strength before matchups and abilities", string.format("%.1f", v.value), C.text)
+    statLine(p, "Weighted stats + chemistry + shape" .. (attacking and "" or " + baseline"), string.format("%.1f + %d %+.1f", v.base, v.chemistry, v.shape + (v.baseline or 0)), C.text)
   end
   local armed = {}
   for id in pairs(draft.armed) do table.insert(armed, id) end
   button(p, full and "Lock in lineup" or "Pick three cards", function()
     if full then send("select", {ids = {draft.slots[1], draft.slots[2], draft.slots[3]}, activated = armed}) end
   end, full)
-  text(p, "YOUR CARDS", 12, C.muted, true)
-  local hand = make("Frame", {Parent = p, LayoutOrder = nextOrder(), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y},
-    {make("UIGridLayout", {CellSize = UDim2.fromOffset(112, 150), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder})})
-  local n = 0
+  local pool = panel(column)
+  eyebrow(pool, attacking and "Your attacking pool" or "Your defensive pool", C.text)
+  local hand = make("Frame", {Parent = pool, LayoutOrder = nextOrder(), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y},
+    {make("UIGridLayout", {CellSize = UDim2.fromOffset(156, 236), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder})})
+  local n, dealt = 0, {}
   for _, id in ipairs(state.cards) do
     local c = Cards.byId[id]
     local fits = attacking and (c.category == "F" or c.category == "M") or (not attacking and (c.category == "D" or c.category == "G"))
@@ -330,130 +532,268 @@ local function selectScreen()
       n = n + 1
       local left = usesLeft(id)
       local inSlot = draft.slots[1] == id or draft.slots[2] == id or draft.slots[3] == id
-      card(hand, id, {order = n, picked = inSlot, disabled = left <= 0, note = left .. " use" .. (left == 1 and "" or "s") .. " left" .. (Engine.contains(state.required, id) and " · must play" or ""),
-        noteColor = Engine.contains(state.required, id) and C.gold or nil, onClick = function()
+      local f = card(hand, id, {order = n, picked = inSlot, disabled = left <= 0, required = Engine.contains(state.required, id), uses = {left, state.cap}, armed = draft.armed[id],
+        abilityStatus = Engine.contains(state.spent, id) and "USED" or (draft.armed[id] and "✦ ARMED" or "✦ READY"), onClick = function()
           for i = 1, 3 do if draft.slots[i] == id then draft.slots[i] = nil; draft.armed[id] = nil; render() return end end
           local target
           for i = 1, 3 do
             local ok = attacking or (i == 3 and c.category == "G") or (i < 3 and c.category == "D")
             if ok and not draft.slots[i] then target = i break end
           end
-          if not target then showToast("That role is full. Tap a chosen card to swap it out.") return end
+          if not target then showToast("That role is full. Tap a chosen player to take them out.") return end
           draft.slots[target] = id; render()
         end})
+      table.insert(dealt, f)
     end
   end
+  -- Deal the hand in once per possession.
+  local dealKey = (state.match or "") .. ":" .. state.turn .. ":" .. state.kind
+  if ui.dealtFor ~= dealKey then ui.dealtFor = dealKey; dealIn(dealt) end
 end
 
 local function markingScreen()
   local p = panel(column)
   local rv = state.revealed
-  if state.kind == "attack" then text(p, rivalName() .. " is choosing who to mark…", 18, C.text, true) return end
-  text(p, "THEY ATTACK WITH", 12, C.red, true)
+  if state.kind == "attack" then
+    title(p, "Lineups revealed.", rivalName() .. " is choosing who to mark.", "ATTACKING", C.lime)
+    local row1 = row(p)
+    for i, id in ipairs(rv.attack) do miniCard(row1, id, ATTACK_ROLES[i]) end
+    return
+  end
+  title(p, "Who marks who?", "Each defender marks one attacker. The attacker you leave free gets an open run.", "DEFENDING", C.blue)
+  eyebrow(p, "They attack with", C.red)
   local att = row(p)
-  for i, id in ipairs(rv.attack) do card(att, id, {small = true, note = ATTACK_ROLES[i]}) end
-  text(p, "Pick who each defender marks. The attacker you leave free gets an open run.", 15, C.text, true)
+  local shown = {}
+  for i, id in ipairs(rv.attack) do table.insert(shown, miniCard(att, id, ATTACK_ROLES[i], {labelColor = C.red, color = C.red})) end
+  dealIn(shown)
   for d = 1, 2 do
     local r = row(p)
-    card(r, rv.defense[d], {small = true, note = DEFENSE_ROLES[d]})
+    miniCard(r, rv.defense[d], DEFENSE_ROLES[d], {labelColor = C.blue, color = C.blue, height = 120, width = 96})
+    local opts = make("Frame", {Parent = r, LayoutOrder = nextOrder(), BackgroundTransparency = 1, Size = UDim2.new(1, -110, 0, 0), AutomaticSize = Enum.AutomaticSize.Y}, {list(6)})
+    text(opts, Cards.byId[rv.defense[d]].name .. " marks…", 14, C.text, true)
     for a = 1, 3 do
-      local b = button(r, "Mark " .. ATTACK_ROLES[a], function()
+      local picked = draft.marks[d] == a
+      local b = button(opts, (picked and "✓  " or "") .. ATTACK_ROLES[a] .. " · " .. Cards.byId[rv.attack[a]].name, function()
         draft.marks[d] = a
-        -- Two defenders can't mark the same attacker: move the other one to a free attacker.
         if draft.marks[3 - d] == a then for k = 1, 3 do if k ~= a then draft.marks[3 - d] = k break end end end
         render()
-      end, draft.marks[d] == a, nil)
-      b.Size = UDim2.fromOffset(150, 40); b.TextSize = 13
+      end, picked, nil)
+      b.Size = UDim2.new(1, 0, 0, 34); b.TextSize = 13
     end
   end
+  local free
+  for a = 1, 3 do if draft.marks[1] ~= a and draft.marks[2] ~= a then free = a end end
+  if free then text(p, "Left free: " .. Cards.byId[rv.attack[free]].name .. " (" .. ATTACK_ROLES[free] .. ")", 14, C.gold, true) end
   if #rv.activated > 0 then
     local names = {}
-    for _, id in ipairs(rv.activated) do table.insert(names, Cards.byId[id].name .. " (" .. Engine.ABILITIES[Cards.byId[id].ability].name .. ")") end
+    for _, id in ipairs(rv.activated) do table.insert(names, Cards.byId[id].name .. " · " .. Engine.ABILITIES[Cards.byId[id].ability].name) end
     text(p, "Abilities armed: " .. table.concat(names, ", "), 13, C.muted)
   end
   button(p, "Confirm marking", function() send("mark", {marks = {draft.marks[1], draft.marks[2]}}) end, true)
 end
 
--- The verdict appears after a short pause so the numbers read first.
-local function reveal(label, delay)
-  label.TextTransparency = 1
-  TweenService:Create(label, TweenInfo.new(.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, delay or 1.2), {TextTransparency = 0}):Play()
+-- How long the replay runs before the result is announced, in seconds.
+local LANDS = 3.7
+local function fadeIn(obj, delay, prop)
+  prop = prop or "TextTransparency"
+  obj[prop] = 1
+  TweenService:Create(obj, TweenInfo.new(.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay), {[prop] = 0}):Play()
+end
+local function reveal(label, delay) fadeIn(label, delay or LANDS) end
+
+-- Full-screen GOAL! or BLOCKED! burst, shown once when the replay's ball lands.
+local celebratedFor = nil
+local function celebrate(key, word, sub, good, delay)
+  if celebratedFor == key then return end
+  celebratedFor = key
+  task.delay(delay or LANDS, function()
+    if not root.Visible then return end
+    local holder = make("Frame", {Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 20})
+    local color = good and C.lime or C.red
+    for i = 1, 16 do
+      local a = i / 16 * math.pi * 2
+      local spark = make("Frame", {Parent = holder, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .45), Size = UDim2.fromOffset(10, 10), Rotation = 45,
+        BackgroundColor3 = i % 2 == 0 and color or C.gold, BorderSizePixel = 0, ZIndex = 20})
+      TweenService:Create(spark, TweenInfo.new(.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.new(.5, math.cos(a) * 260, .45, math.sin(a) * 160), BackgroundTransparency = 1, Rotation = 225}):Play()
+    end
+    local big = make("TextLabel", {Parent = holder, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .45), Size = UDim2.fromOffset(700, 130), BackgroundTransparency = 1, Text = word,
+      TextSize = 110, Font = Enum.Font.GothamBlack, TextColor3 = color, TextStrokeTransparency = .2, TextStrokeColor3 = Color3.fromRGB(10, 20, 12), ZIndex = 21})
+    local small = make("TextLabel", {Parent = holder, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, .45, 64), Size = UDim2.fromOffset(500, 30), BackgroundTransparency = 1, Text = sub,
+      TextSize = 20, Font = Enum.Font.GothamBold, TextColor3 = C.text, TextStrokeTransparency = .4, ZIndex = 21})
+    local scale = make("UIScale", {Parent = big, Scale = .3})
+    big.Rotation = -8
+    TweenService:Create(scale, TweenInfo.new(.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+    TweenService:Create(big, TweenInfo.new(.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Rotation = 0}):Play()
+    task.delay(1.4, function()
+      TweenService:Create(big, TweenInfo.new(.4), {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+      TweenService:Create(small, TweenInfo.new(.4), {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+      task.delay(.45, function() holder:Destroy() end)
+    end)
+  end)
 end
 
--- A short replay on a mini pitch: the Creator plays it to the Finisher, then the shot goes in or
--- is stopped by the keeper or the defender marking the Finisher.
-local function replay(parent, h)
-  local pitch = make("Frame", {Parent = parent, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 170), BackgroundColor3 = Color3.fromRGB(34, 82, 50), ClipsDescendants = true}, {corner(12), stroke(Color3.fromRGB(61, 107, 73))})
-  make("Frame", {Parent = pitch, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.new(0, 2, 1, 0), BackgroundColor3 = Color3.fromRGB(80, 130, 92), BorderSizePixel = 0})
-  make("Frame", {Parent = pitch, AnchorPoint = Vector2.new(1, .5), Position = UDim2.fromScale(1, .5), Size = UDim2.new(.16, 0, .56, 0), BackgroundTransparency = 1}, {stroke(Color3.fromRGB(120, 170, 130), 2)})
-  make("Frame", {Parent = pitch, AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, 0, .5, 0), Size = UDim2.new(0, 8, .3, 0), BackgroundColor3 = C.text, BorderSizePixel = 0})
-  local spots = {
-    attack = {UDim2.fromScale(.66, .5), UDim2.fromScale(.42, .62), UDim2.fromScale(.55, .2)},
-    defense = {UDim2.fromScale(.78, .38), UDim2.fromScale(.78, .66), UDim2.fromScale(.93, .5)},
-  }
-  local function dot(id, pos, color)
-    return make("TextLabel", {Parent = pitch, AnchorPoint = Vector2.new(.5, .5), Position = pos, Size = UDim2.fromOffset(34, 34), BackgroundColor3 = color, Text = initials(Cards.byId[id].name),
-      TextSize = 12, Font = Enum.Font.GothamBlack, TextColor3 = C.dark, ZIndex = 2}, {corner(17)})
+-- The match highlight, drawn like the website's: the Creator plays it to the Runner, the Runner
+-- to the Finisher, and the shot goes in or is stopped by the defender who won their duel or the keeper.
+local function replayModel(h)
+  local blocked = not h.goal and false
+  if not h.goal then for _, d in ipairs(h.duels) do if d.value < 0 then blocked = true end end end
+  local blocker = 3
+  if blocked then
+    blocker = 1
+    for i, d in ipairs(h.duels) do if d.value < h.duels[blocker].value then blocker = i end end
   end
-  for i, id in ipairs(h.attackIds) do dot(id, spots.attack[i], C.lime) end
-  for i, id in ipairs(h.defenseIds) do dot(id, spots.defense[i], C.blue) end
-  local finisherMarker = 0
-  for d, slot in ipairs(h.marks) do if slot == 1 then finisherMarker = d end end
-  local stop = (h.keeperMatchup <= 0 or finisherMarker == 0) and spots.defense[3] or spots.defense[finisherMarker]
-  local target = h.goal and UDim2.new(1, -4, .5, 0) or stop
-  local ball = make("TextLabel", {Parent = pitch, AnchorPoint = Vector2.new(.5, .5), Position = spots.attack[2], Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, Text = "⚽", TextSize = 18, ZIndex = 3})
-  local pass = TweenService:Create(ball, TweenInfo.new(.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, .2), {Position = spots.attack[1]})
-  local shot = TweenService:Create(ball, TweenInfo.new(.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = target})
-  pass.Completed:Connect(function() shot:Play() end)
-  pass:Play()
+  return {blocked = blocked, blocker = blocker, label = h.goal and "GOAL" or blocked and "BLOCKED" or "SAVED"}
+end
+local function replay(parent, h, animate)
+  local m = replayModel(h)
+  local box = make("Frame", {Parent = parent, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 300), BackgroundColor3 = C.panel}, {corner(14), stroke(C.line)})
+  local head = make("Frame", {Parent = box, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40)})
+  make("TextLabel", {Parent = head, BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(.6, 0, 1, 0), Text = "MATCH HIGHLIGHT", TextSize = 12, Font = Enum.Font.GothamBold,
+    TextColor3 = C.lime, TextXAlignment = Enum.TextXAlignment.Left})
+  local again = make("TextButton", {Parent = head, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.fromOffset(90, 40), BackgroundTransparency = 1, Text = "Replay ↻",
+    TextSize = 14, Font = Enum.Font.GothamBold, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Right})
+  local pitch = make("Frame", {Parent = box, Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 1, -40), BackgroundColor3 = Color3.fromRGB(35, 74, 46), ClipsDescendants = true, BorderSizePixel = 0})
+  stripes(pitch, 8)
+  local lines = Color3.fromRGB(190, 220, 190)
+  make("Frame", {Parent = pitch, Position = UDim2.fromOffset(10, 10), Size = UDim2.new(1, -20, 1, -20), BackgroundTransparency = 1}, {stroke(lines, 1)})
+  make("Frame", {Parent = pitch, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(0, .5), Size = UDim2.fromOffset(150, 150), BackgroundTransparency = 1}, {corner(75), stroke(lines, 1)})
+  make("Frame", {Parent = pitch, AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -10, .5, 0), Size = UDim2.new(.2, 0, .6, 0), BackgroundTransparency = 1}, {stroke(lines, 1)})
+  local net = make("Frame", {Parent = pitch, AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -2, .5, 0), Size = UDim2.new(0, 18, .32, 0), BackgroundColor3 = Color3.fromRGB(230, 240, 230),
+    BackgroundTransparency = .7}, {stroke(C.text, 2)})
+  local SPOTS = {
+    attack = {UDim2.fromScale(.5, .5), UDim2.fromScale(.32, .72), UDim2.fromScale(.21, .32)},
+    defense = {UDim2.fromScale(.69, .34), UDim2.fromScale(.69, .66), UDim2.fromScale(.86, .5)},
+  }
+  local events = {}
+  for _, e in ipairs(h.abilities or {}) do if e.triggered then events[e.id] = e end end
+  local tokens = {}
+  local function token(id, pos, role, color)
+    local c = Cards.byId[id]
+    local f = make("Frame", {Parent = pitch, AnchorPoint = Vector2.new(.5, .5), Position = pos, Size = UDim2.fromOffset(64, 76), BackgroundColor3 = Color3.fromRGB(21, 39, 31), ZIndex = 2}, {corner(10), stroke(color, 1.5)})
+    portrait(f, c, UDim2.new(1, -10, 0, 40), UDim2.fromOffset(5, 5), 16).ZIndex = 2
+    make("TextLabel", {Parent = f, BackgroundTransparency = 1, Position = UDim2.new(0, 3, 0, 47), Size = UDim2.new(1, -6, 0, 12), Text = c.name, TextSize = 9, Font = Enum.Font.GothamBold,
+      TextColor3 = C.text, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 2})
+    make("TextLabel", {Parent = f, BackgroundTransparency = 1, Position = UDim2.new(0, 3, 0, 60), Size = UDim2.new(1, -6, 0, 10), Text = string.upper(role), TextSize = 7, Font = Enum.Font.GothamBlack,
+      TextColor3 = color, ZIndex = 2})
+    local e = events[id]
+    if e then
+      make("TextLabel", {Parent = f, AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 0, -3), Size = UDim2.fromOffset(84, 16), BackgroundColor3 = C.lime, Text = "+" .. e.value .. " " .. string.upper(e.target),
+        TextSize = 9, Font = Enum.Font.GothamBlack, TextColor3 = C.dark, ZIndex = 3}, {corner(8)})
+    end
+    return f
+  end
+  for i, id in ipairs(h.attackIds) do tokens["a" .. i] = token(id, SPOTS.attack[i], ATTACK_ROLES[i], C.lime) end
+  for i, id in ipairs(h.defenseIds) do tokens["d" .. i] = token(id, SPOTS.defense[i], i == 3 and "GK" or "DEFENDER", C.blue) end
+  local finish = h.goal and UDim2.fromScale(.96, .46) or (m.blocked and SPOTS.defense[m.blocker] or SPOTS.defense[3])
+  local ball = make("TextLabel", {Parent = pitch, AnchorPoint = Vector2.new(.5, .5), Position = SPOTS.attack[2], Size = UDim2.fromOffset(24, 24), BackgroundTransparency = 1, Text = "⚽", TextSize = 22, ZIndex = 4})
+  local verdict = make("TextLabel", {Parent = pitch, AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -14), Size = UDim2.fromOffset(190, 44), BackgroundColor3 = Color3.fromRGB(11, 28, 19),
+    Text = m.label, TextSize = 22, Font = Enum.Font.GothamBlack, TextColor3 = C.lime, ZIndex = 5}, {corner(22), stroke(C.lime, 1.5)})
+  local function play()
+    ball.Position = SPOTS.attack[2]
+    local legs = {{SPOTS.attack[3], .55, .5}, {SPOTS.attack[1], .55, .45}, {finish, .7, .6}}
+    local t = 0
+    for _, leg in ipairs(legs) do
+      t = t + leg[3]
+      TweenService:Create(ball, TweenInfo.new(leg[2], Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, 0, false, t), {Position = leg[1]}):Play()
+      t = t + leg[2]
+    end
+    -- The finisher leans into the shot; the stopper tilts as they block it.
+    local shooter = tokens.a1
+    TweenService:Create(shooter, TweenInfo.new(.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 1, true, t - .9), {Rotation = -8}):Play()
+    if not h.goal then
+      local stopper = tokens["d" .. (m.blocked and m.blocker or 3)]
+      TweenService:Create(stopper, TweenInfo.new(.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, t - .2), {Rotation = -7}):Play()
+    end
+    verdict.BackgroundTransparency = 1; verdict.TextTransparency = 1
+    TweenService:Create(verdict, TweenInfo.new(.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, t), {BackgroundTransparency = 0, TextTransparency = 0}):Play()
+  end
+  if animate then play() else ball.Position = finish end
+  again.Activated:Connect(function() for _, f in pairs(tokens) do f.Rotation = 0 end play() end)
+  return m
 end
 
 local function resultScreen()
   local h = state.last
-  local p = panel(column)
   local mine = h.attacker == state.you
-  text(p, "POSSESSION " .. h.number .. " · " .. (mine and "YOU ATTACKED" or "THEY ATTACKED"), 12, C.lime, true)
-  replay(p, h)
+  local key = (state.match or "") .. ":p" .. h.number
+  local fresh = ui.replayed ~= key
+  ui.replayed = key
+  local p = panel(column)
+  eyebrow(p, "Possession " .. h.number .. " / " .. state.turnLimit .. " · resolved")
+  local head = text(p, h.goal and "Back of the net." or "Defence holds.", 30, h.goal and C.lime or C.gold, true)
+  local sub = text(p, state.names[h.attacker] .. (h.goal and " scores. A positive margin wins the attack." or " is denied. A zero or negative margin favours the defence."), 14, C.muted)
+  if fresh then reveal(head); reveal(sub) end
+  local m = replay(p, h, fresh)
+  if fresh then
+    local good = h.goal == mine
+    celebrate(key, h.goal and "GOAL!" or (m.label .. "!"), h.goal and (mine and "You score" or state.names[h.attacker] .. " scores") or (mine and "Kept out" or "Great defending"), good)
+  end
+  eyebrow(p, "Attackers", C.text)
   local att = row(p)
-  for i, id in ipairs(h.attackIds) do card(att, id, {small = true, note = ATTACK_ROLES[i]}) end
-  text(p, "VS", 14, C.muted, true)
+  for i, id in ipairs(h.attackIds) do miniCard(att, id, ATTACK_ROLES[i]) end
+  eyebrow(p, "Defence", C.text)
   local def = row(p)
-  for i, id in ipairs(h.defenseIds) do card(def, id, {small = true, note = DEFENSE_ROLES[i]}) end
-  text(p, string.format("Attack %.1f   Defence %.1f   Matchup %+.1f   Margin %+.1f", h.attack, h.defense, h.matchup, h.margin), 16, C.text, true)
-  for _, d in ipairs(h.duels) do text(p, string.format("%s marked %s (%s): %+.1f", d.defender, d.attacker, d.role, d.value), 13, C.muted) end
-  text(p, string.format("Keeper duel: %+.1f", h.keeperMatchup), 13, C.muted)
-  for _, e in ipairs(h.abilities) do text(p, e.player .. " · " .. e.name .. (e.triggered and string.format(" +%d %s", e.value, string.upper(e.target)) or " did not trigger"), 13, e.triggered and C.lime or C.muted) end
-  local verdict = text(p, h.goal and (mine and "GOAL!" or "THEY SCORE") or (mine and "BLOCKED" or "STOPPED!"), 40, (h.goal == mine) and C.lime or C.red, true)
-  reveal(verdict, 1.5)
+  for i, id in ipairs(h.defenseIds) do miniCard(def, id, DEFENSE_ROLES[i], {labelColor = C.blue}) end
+  local a = panel(column)
+  eyebrow(a, "Match analysis")
+  statLine(a, "Attack", string.format("%.1f", h.attack), C.lime)
+  statLine(a, "Defence", string.format("%.1f", h.defense), C.blue)
+  for _, d in ipairs(h.duels) do statLine(a, d.defender .. " on " .. d.attacker .. " (" .. d.role .. ")", string.format("%+.1f", d.value)) end
+  statLine(a, "Keeper duel", string.format("%+.1f", h.keeperMatchup))
+  for _, e in ipairs(h.abilities) do statLine(a, e.player .. " · " .. e.name, e.triggered and string.format("+%d %s", e.value, string.upper(e.target)) or "missed", e.triggered and C.lime or C.muted) end
+  statLine(a, "Margin", string.format("%+.1f", h.margin), h.goal and C.lime or C.red)
   if state.ready[state.you] then text(p, "Waiting for " .. rivalName() .. "…", 15, C.muted) return end
-  button(p, state.turn >= state.turnLimit and "To full time" or "Next possession", function() send("next", {}) end, true)
+  local b = button(p, state.turn >= state.turnLimit and "To full time →" or "Next possession →", function() send("next", {}) end, true)
+  if fresh then fadeIn(b, LANDS, "TextTransparency") end
 end
 
 local function penaltyScreen()
   local s = state.shootout
   local p = panel(column)
-  text(p, "PENALTIES  " .. s.scores[state.you] .. " – " .. s.scores[3 - state.you], 12, C.lime, true)
   if state.phase == "penalty-result" then
     local last = s.history[#s.history]
     local mine = last.player == state.you
-    text(p, last.taker .. " aimed " .. last.aim .. ", " .. last.keeper .. " dived " .. last.dive .. ".", 15, C.text)
-    reveal(text(p, last.goal and (mine and "SCORED!" or "THEY SCORE") or (mine and "SAVED" or "SAVED!"), 40, (last.goal == mine) and C.lime or C.red, true))
+    local key = (state.match or "") .. ":k" .. #s.history
+    local fresh = ui.replayed ~= key
+    ui.replayed = key
+    eyebrow(p, "Penalty " .. #s.history .. " · resolved")
+    local head = text(p, last.goal and "Goal." or "Saved.", 30, last.goal and C.lime or C.gold, true)
+    -- Goal mouth: three corners, the shot and the dive.
+    local mouth = make("Frame", {Parent = p, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 150), BackgroundColor3 = Color3.fromRGB(35, 74, 46), ClipsDescendants = true}, {corner(12)})
+    local frameG = make("Frame", {Parent = mouth, AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, 0), Size = UDim2.new(.8, 0, .8, 0), BackgroundColor3 = Color3.fromRGB(230, 240, 230), BackgroundTransparency = .85}, {stroke(C.text, 4)})
+    local x = {left = .2, center = .5, right = .8}
+    local keeper = make("TextLabel", {Parent = frameG, AnchorPoint = Vector2.new(.5, 1), Position = UDim2.fromScale(.5, 1), Size = UDim2.fromOffset(54, 60), BackgroundColor3 = C.blue, Text = initials(last.keeper),
+      TextSize = 14, Font = Enum.Font.GothamBlack, TextColor3 = C.dark}, {corner(10)})
+    local ball = make("TextLabel", {Parent = mouth, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, 1.1), Size = UDim2.fromOffset(26, 26), BackgroundTransparency = 1, Text = "⚽", TextSize = 22, ZIndex = 3})
+    local target = UDim2.new(.1 + .8 * x[last.aim], 0, .45, 0)
+    local dive = UDim2.fromScale(x[last.dive], 1)
+    if fresh then
+      TweenService:Create(keeper, TweenInfo.new(.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, .5), {Position = dive, Rotation = last.dive == "left" and -40 or last.dive == "right" and 40 or 0}):Play()
+      TweenService:Create(ball, TweenInfo.new(.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, .45), {Position = target}):Play()
+      reveal(head, 1.1)
+      celebrate(key, last.goal and "GOAL!" or "SAVED!", last.taker .. " aimed " .. last.aim .. ", " .. last.keeper .. " dived " .. last.dive, last.goal == mine, 1.1)
+    else
+      keeper.Position = dive; ball.Position = target
+    end
+    text(p, last.taker .. " aimed " .. last.aim .. ", " .. last.keeper .. " dived " .. last.dive .. ".", 14, C.muted)
     if state.ready[state.you] then text(p, "Waiting for " .. rivalName() .. "…", 15, C.muted) return end
-    button(p, "Next kick", function() send("next", {}) end, true)
+    button(p, "Next kick →", function() send("next", {}) end, true)
     return
   end
   local shooting = s.shooter == state.you
-  if s.submitted then text(p, "Locked in. Waiting for " .. rivalName() .. "…", 18, C.text, true) return end
-  text(p, shooting and "Pick a taker and a corner." or "Pick your keeper and a dive.", 18, C.text, true)
+  if s.submitted then title(p, "Locked in.", "Waiting for " .. rivalName() .. ".", "PENALTIES", C.lime) return end
+  title(p, shooting and "Pick your taker." or "Pick your keeper.", shooting and "Choose who shoots, then a corner. If the keeper guesses it, only a much better shooter still scores."
+    or "Choose your keeper, then a direction to dive. Guess the corner to save it.", "PENALTIES", C.lime)
   local r = row(p)
   for _, id in ipairs(state.cards) do
     local c = Cards.byId[id]
     local ok = shooting and (c.category == "F" or c.category == "M") and not Engine.contains(s.used, id) or (not shooting and c.category == "G")
     if ok then
       local picked = shooting and draft.taker == id or (not shooting and draft.keeper == id)
-      card(r, id, {small = true, picked = picked, onClick = function() if shooting then draft.taker = id else draft.keeper = id end render() end})
+      miniCard(r, id, shooting and ("FIN " .. c.stats.finishing) or ("REF " .. c.stats.reflexes), {picked = picked, onClick = function() if shooting then draft.taker = id else draft.keeper = id end render() end})
     end
   end
+  eyebrow(p, shooting and "Corner" or "Dive", C.text)
   local dirs = row(p)
   for _, d in ipairs({"left", "center", "right"}) do
     local b = button(dirs, string.upper(string.sub(d, 1, 1)) .. string.sub(d, 2), function() draft.dir = d; render() end, draft.dir == d, .32)
@@ -470,15 +810,22 @@ local function endScreen()
   local p = panel(column)
   local won = state.winner == state.you
   local verdict = state.forfeit and (state.forfeit == state.you and "You left the match." or "They left. You win.") or (won and "You win!" or "You lose.")
-  text(p, "FULL TIME", 12, C.lime, true)
-  text(p, verdict, 40, won and C.lime or C.blue, true)
+  eyebrow(p, "Full time")
+  local v = text(p, verdict, 46, won and C.lime or C.blue, true)
+  local scale = make("UIScale", {Parent = v, Scale = .6})
+  TweenService:Create(scale, TweenInfo.new(.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
   if state.shootout and #state.shootout.history > 0 then text(p, "Penalties: " .. state.shootout.scores[state.you] .. " – " .. state.shootout.scores[3 - state.you], 16) end
-  local goals = {}
-  for _, h in ipairs(state.history) do table.insert(goals, h.goal and (h.attacker == state.you and "●" or "○") or "·") end
-  if #goals > 0 then text(p, table.concat(goals, " "), 18, C.muted) end
+  if #state.history > 0 then
+    local tl = make("Frame", {Parent = p, LayoutOrder = nextOrder(), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26)}, {list(6, true, false)})
+    for i, h in ipairs(state.history) do
+      local mine = h.attacker == state.you
+      make("TextLabel", {Parent = tl, LayoutOrder = i, Size = UDim2.fromOffset(26, 26), BackgroundColor3 = h.goal and (mine and C.lime or C.red) or C.panel, Text = h.goal and "●" or "·", TextSize = 14,
+        Font = Enum.Font.GothamBlack, TextColor3 = h.goal and C.dark or C.muted}, {corner(6), stroke(mine and C.lime or C.red, 1)})
+    end
+  end
   if state.reward then
     local rp = state.ranked and string.format("   %+d RP", state.reward.rp) or ""
-    text(p, "+" .. state.reward.coins .. " coins" .. rp, 18, C.gold, true)
+    text(p, "+" .. state.reward.coins .. " coins" .. rp, 20, C.gold, true)
   end
   if state.vsBot then button(p, "Play again", function() send("new", {mode = mode, difficulty = difficulty}) end, true)
   elseif not state.table then

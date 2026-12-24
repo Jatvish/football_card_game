@@ -69,6 +69,8 @@ function Match.new(db, name, mode, difficulty, rng, rivalName)
     players = {newPlayer(name, false), rivalName and newPlayer(rivalName, false) or newPlayer("Coach AI", true)}, first = rng(2), turn = 0,
     stage = "playing", phase = "select", history = {}, last = nil, winner = nil, shootout = nil, forfeit = nil}
   r.players[1].cards, r.players[2].cards = squads[1], squads[2]
+  -- Lets the client play each possession's replay once.
+  r.id = tostring(rng(1000000000))
   if r.mode == "penalties" then startShootout(r) end
   Match.runBot(r)
   return r
@@ -258,7 +260,7 @@ function Match.snapshot(r, idx)
   end
   local s = r.shootout
   return {
-    mode = r.mode, cap = r.cap, turnLimit = r.turnLimit, difficulty = r.difficulty, you = idx, turn = r.turn, stage = r.stage, phase = r.phase,
+    match = r.id, mode = r.mode, cap = r.cap, turnLimit = r.turnLimit, difficulty = r.difficulty, you = idx, turn = r.turn, stage = r.stage, phase = r.phase,
     attacker = ai, kind = kind, names = {r.players[1].name, r.players[2].name}, scores = {r.players[1].score, r.players[2].score},
     vsBot = op.bot, ready = {r.players[1].ready, r.players[2].ready}, rivalSubmitted = (r.phase == "penalty" and op.penalty ~= nil) or (r.phase ~= "penalty" and op.lineup ~= nil),
     cards = ids(p.cards), rival = ids(op.cards), uses = p.uses, spent = p.spent, submitted = p.lineup ~= nil, lineup = p.lineup, activated = p.activated,
