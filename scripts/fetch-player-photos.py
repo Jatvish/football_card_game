@@ -8,7 +8,9 @@ import html
 import io
 import json
 import re
+import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -23,17 +25,41 @@ TITLES = {
     'A02': 'Neymar', 'A03': 'Luis Suárez (footballer, born 1987)', 'A04': 'Xavi', 'A08': 'Javier Mascherano',
     'B09': 'Marcelo (footballer, born 1988)',
     'P13': "N'Golo Kanté", 'P26': 'Alisson Becker',
+    'F06': 'Dida (footballer, born 1973)', 'F08': 'Ederson (footballer, born 1993)',
 }
 HEADERS = {'User-Agent': 'FinalWhistleGame/2.1 (https://github.com/Jatvish/football_card_game; Wikimedia photo credits)'}
 
+# Wikimedia answers bursts with 429, so all threads share one request schedule.
+GAP = 0.5
+schedule = threading.Lock()
+next_request = 0.0
+
+def wait_turn():
+    global next_request
+    with schedule:
+        start = max(time.monotonic(), next_request)
+        next_request = start + GAP
+    time.sleep(max(0, start - time.monotonic()))
+
+def back_off(seconds):
+    global next_request
+    with schedule:
+        next_request = max(next_request, time.monotonic() + seconds)
+
 def get(url, parse=False):
-    for attempt in range(3):
+    for attempt in range(5):
+        wait_turn()
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=25) as r:
                 value = r.read()
                 return json.loads(value) if parse else value
+        except urllib.error.HTTPError as error:
+            if attempt == 4 or (error.code != 429 and error.code < 500):
+                raise
+            wait = error.headers.get('Retry-After', '')
+            back_off(int(wait) if wait.isdigit() else 5 * (attempt + 1))
         except Exception:
-            if attempt == 2:
+            if attempt == 4:
                 raise
             time.sleep(attempt + 1)
 
@@ -52,7 +78,9 @@ def fetch(card):
         for candidate in [title, title + ' (footballer)']:
             try:
                 found = get('https://en.wikipedia.org/api/rest_v1/page/summary/' + urllib.parse.quote(candidate.replace(' ', '_')), True)
-            except Exception:
+            except urllib.error.HTTPError as error:
+                if error.code != 404:
+                    raise
                 continue
             # Only take a page that is about a footballer, so a shared name can't pick the wrong person.
             if re.search('football|soccer', found.get('description', '') + ' ' + found.get('extract', '')[:300], re.I):
