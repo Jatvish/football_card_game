@@ -6,6 +6,7 @@
       "FinalWhistle": {"$path": "src/shared"}
     },
     "ServerScriptService": {
+      "Lobby": {"$path": "src/server/Lobby.lua"},
       "MatchServer": {"$path": "src/server/MatchServer.server.lua"}
     },
     "StarterPlayer": {

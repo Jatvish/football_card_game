@@ -1,5 +1,5 @@
 <roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
-<Item class="ReplicatedStorage" referent="RBX4"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX3"><Properties><string name="Name">FinalWhistle</string></Properties><Item class="ModuleScript" referent="RBX0"><Properties><string name="Name">Engine</string><ProtectedString name="Source"><![CDATA[-- Final Whistle rules, ported from public/engine.js. Pure functions shared by server and client.
+<Item class="ReplicatedStorage" referent="RBX5"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX4"><Properties><string name="Name">FinalWhistle</string></Properties><Item class="ModuleScript" referent="RBX0"><Properties><string name="Name">Engine</string><ProtectedString name="Source"><![CDATA[-- Final Whistle rules, ported from public/engine.js. Pure functions shared by server and client.
 -- Written in plain Lua 5.1 style (no type annotations) so it runs in Roblox and in the parity check.
 -- Index conventions: attack slots 1 Finisher, 2 Creator, 3 Runner; defence slots 1 and 2 are
 -- defenders, 3 the keeper. marks[i] is the attack slot that defender i marks.
@@ -2175,54 +2175,166 @@ function Match.snapshot(r, idx)
 end
 
 return Match
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Shop</string><ProtectedString name="Source"><![CDATA[-- Shop items, ranks and match rewards. Everything here is cosmetic: nothing changes a match.
+local Shop = {}
+
+Shop.items = {
+  {id = "t_boss", kind = "title", name = "The Boss", price = 100, color = {198, 244, 93}},
+  {id = "t_tactician", kind = "title", name = "Tactician", price = 250, color = {124, 196, 255}},
+  {id = "t_spotkick", kind = "title", name = "Spot-Kick King", price = 400, color = {255, 138, 101}},
+  {id = "t_whistle", kind = "title", name = "Final Whistler", price = 800, color = {246, 212, 107}},
+  {id = "r_lime", kind = "trail", name = "Lime trail", price = 300, color = {198, 244, 93}},
+  {id = "r_sky", kind = "trail", name = "Sky trail", price = 300, color = {124, 196, 255}},
+  {id = "r_gold", kind = "trail", name = "Gold trail", price = 700, color = {246, 212, 107}},
+}
+Shop.byId = {}
+for _, item in ipairs(Shop.items) do Shop.byId[item.id] = item end
+
+Shop.ranks = {
+  {name = "Bronze", rp = 0}, {name = "Silver", rp = 100}, {name = "Gold", rp = 250},
+  {name = "Elite", rp = 500}, {name = "Legend", rp = 900},
+}
+function Shop.rankFor(rp)
+  local best = Shop.ranks[1]
+  for _, rank in ipairs(Shop.ranks) do if rp >= rank.rp then best = rank end end
+  return best.name
+end
+
+-- Coins and rank points for one player. A match abandoned in its first moments pays nothing, so
+-- two friends can't farm quick forfeits.
+function Shop.reward(won, quit, played, vsBot, ranked, rp)
+  local coins, points = 0, 0
+  if played and not quit then
+    if vsBot then coins = won and 25 or 10 else coins = won and 50 or 20 end
+  end
+  if ranked then
+    if won then points = played and 25 or 0 else points = -math.min(15, rp) end
+  end
+  return {coins = coins, rp = points}
+end
+
+return Shop
 ]]></ProtectedString></Properties></Item></Item></Item>
-<Item class="ServerScriptService" referent="RBX6"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX5"><Properties><string name="Name">MatchServer</string><ProtectedString name="Source"><![CDATA[-- Final Whistle server. Each player plays Coach AI, or another player in the same server through
--- the queue. The client asks through the MatchAction RemoteFunction and gets back {state = ...}
--- or {error = "..."}; MatchUpdate pushes the new state to a human rival after every move.
+<Item class="ServerScriptService" referent="RBX8"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX6"><Properties><string name="Name">MatchServer</string><ProtectedString name="Source"><![CDATA[-- Final Whistle server. It builds the lobby, keeps each player's profile, and runs every match:
+-- against Coach AI, through the Quick and Ranked queues, or at a 1v1 table. The client asks through
+-- the MatchAction RemoteFunction and gets back {state = ...}, {error = "..."} and so on;
+-- MatchUpdate pushes changes the player didn't ask for, such as a rival's move.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
+local Workspace = game:GetService("Workspace")
 
 local shared = ReplicatedStorage:WaitForChild("FinalWhistle")
 local Cards = require(shared:WaitForChild("Cards"))
 local Match = require(shared:WaitForChild("Match"))
+local Shop = require(shared:WaitForChild("Shop"))
+local lobby = require(script.Parent:WaitForChild("Lobby")).build(Workspace)
 
 local remote = Instance.new("RemoteFunction")
 remote.Name = "MatchAction"
-remote.Parent = shared
 local update = Instance.new("RemoteEvent")
 update.Name = "MatchUpdate"
-update.Parent = shared
-
--- The game is all on-screen cards, so players don't need an avatar walking around.
-Players.CharacterAutoLoads = false
 
 local random = Random.new()
 local function roll(n) return random:NextInteger(1, n) end
 
-local seats = {}   -- player -> {room = r, idx = 1 or 2, rival = player or nil}
-local queue = {}   -- mode -> waiting player
+local seats = {}     -- player -> {room = r, idx = 1 or 2, rival = player or nil}
+local queue = {}     -- "quick", "full", "penalties" or "ranked" -> waiting player
+local atTable = {}   -- player -> table label
+local profiles = {}  -- player -> {wins, coins, rp, owned = {id = true}, title, trail, canSave}
+local refreshServerBoard
 
--- Wins are kept between visits in a DataStore. In Studio this needs "Enable Studio Access to API
--- Services" in Game Settings > Security; without it wins still count for the session.
-local okStore, winStore = pcall(function() return DataStoreService:GetDataStore("FinalWhistleWins") end)
-local function key(player) return "wins_" .. player.UserId end
-local function addLeaderstats(player)
-  local stats = Instance.new("Folder")
-  stats.Name = "leaderstats"
-  local wins = Instance.new("IntValue")
-  wins.Name = "Wins"
-  wins.Parent = stats
-  stats.Parent = player
-  if okStore and winStore then
-    local ok, saved = pcall(function() return winStore:GetAsync(key(player)) end)
-    if ok and type(saved) == "number" then wins.Value = saved end
+-- Profiles are kept between visits in a DataStore. In Studio this needs "Enable Studio Access to API
+-- Services" in Game Settings > Security; without it progress still counts for the session.
+local function store(name, ordered)
+  local ok, s = pcall(function()
+    if ordered then return DataStoreService:GetOrderedDataStore(name) end
+    return DataStoreService:GetDataStore(name)
+  end)
+  return ok and s or nil
+end
+local winStore = store("FinalWhistleWins") -- wins saved before profiles existed
+local profileStore = store("FinalWhistleProfiles")
+local rankStore = store("FinalWhistleRanks", true)
+
+local function whole(x) return type(x) == "number" and x == x and math.max(0, math.floor(x)) or 0 end
+local function loadProfile(player)
+  local p = {wins = 0, coins = 0, rp = 0, owned = {}, canSave = false}
+  if not profileStore then return p end
+  local ok, saved = pcall(function() return profileStore:GetAsync("p_" .. player.UserId) end)
+  -- After a failed load, never save: it would overwrite the real profile with an empty one.
+  if not ok then return p end
+  p.canSave = true
+  if type(saved) == "table" then
+    p.wins, p.coins, p.rp = whole(saved.wins), whole(saved.coins), whole(saved.rp)
+    for _, id in ipairs(type(saved.owned) == "table" and saved.owned or {}) do if Shop.byId[id] then p.owned[id] = true end end
+    if p.owned[saved.title] then p.title = saved.title end
+    if p.owned[saved.trail] then p.trail = saved.trail end
+  elseif winStore then
+    local okWins, wins = pcall(function() return winStore:GetAsync("wins_" .. player.UserId) end)
+    if okWins then p.wins = whole(wins) else p.canSave = false end
+  end
+  return p
+end
+local function saveProfile(player)
+  local p = profiles[player]
+  if not p or not p.canSave then return end
+  local owned = {}
+  for id in pairs(p.owned) do table.insert(owned, id) end
+  local data = {wins = p.wins, coins = p.coins, rp = p.rp, owned = owned, title = p.title, trail = p.trail}
+  local ok, err = pcall(function() profileStore:SetAsync("p_" .. player.UserId, data) end)
+  if not ok then warn("Could not save " .. player.Name .. ": " .. tostring(err)) end
+  if rankStore and p.rp > 0 then pcall(function() rankStore:SetAsync(tostring(player.UserId), p.rp) end) end
+end
+
+local function view(player)
+  local p = profiles[player]
+  if not p then return nil end
+  local owned = {}
+  for id in pairs(p.owned) do table.insert(owned, id) end
+  return {wins = p.wins, coins = p.coins, rp = p.rp, rank = Shop.rankFor(p.rp), owned = owned, title = p.title, trail = p.trail}
+end
+
+-- Name tag with rank and title, plus the equipped trail.
+local function rgb(c) return Color3.fromRGB(c[1], c[2], c[3]) end
+local function dress(player)
+  local character, p = player.Character, profiles[player]
+  if not character or not p then return end
+  local head, body = character:WaitForChild("Head", 10), character:WaitForChild("HumanoidRootPart", 10)
+  if not head or not body then return end
+  for _, holder in ipairs({head, body}) do
+    for _, name in ipairs({"FinalWhistleTag", "FinalWhistleTrail", "TrailTop", "TrailBottom"}) do
+      local old = holder:FindFirstChild(name)
+      if old then old:Destroy() end
+    end
+  end
+  local title = p.title and Shop.byId[p.title]
+  local gui = Instance.new("BillboardGui")
+  gui.Name = "FinalWhistleTag"; gui.Size = UDim2.fromScale(6, 1.1); gui.StudsOffset = Vector3.new(0, 3.1, 0); gui.MaxDistance = 70
+  local text = Instance.new("TextLabel")
+  text.Size = UDim2.fromScale(1, 1); text.BackgroundTransparency = 1; text.TextScaled = true; text.Font = Enum.Font.GothamBlack
+  text.TextStrokeTransparency = .4
+  text.Text = string.upper(Shop.rankFor(p.rp)) .. (title and (" · " .. title.name) or "")
+  text.TextColor3 = title and rgb(title.color) or Color3.fromRGB(238, 244, 232)
+  text.Parent = gui
+  gui.Parent = head
+  local trail = p.trail and Shop.byId[p.trail]
+  if trail then
+    local top, bottom = Instance.new("Attachment"), Instance.new("Attachment")
+    top.Name = "TrailTop"; top.Position = Vector3.new(0, 1, 0); top.Parent = body
+    bottom.Name = "TrailBottom"; bottom.Position = Vector3.new(0, -1.5, 0); bottom.Parent = body
+    local t = Instance.new("Trail")
+    t.Name = "FinalWhistleTrail"; t.Attachment0 = top; t.Attachment1 = bottom; t.Lifetime = .6; t.LightEmission = .6
+    t.Color = ColorSequence.new(rgb(trail.color)); t.Transparency = NumberSequence.new(.2, 1); t.Parent = body
   end
 end
-local function saveWins(player)
+
+local function sync(player)
+  local p = profiles[player]
   local stats = player:FindFirstChild("leaderstats")
-  local wins = stats and stats:FindFirstChild("Wins")
-  if wins and okStore and winStore then pcall(function() winStore:SetAsync(key(player), wins.Value) end) end
+  if p and stats then stats.Wins.Value = p.wins; stats.RP.Value = p.rp end
+  update:FireClient(player, {profile = view(player)})
+  refreshServerBoard()
 end
 
 -- Only plain lists of short strings or small whole numbers come in from the client.
@@ -2246,72 +2358,209 @@ local function numbers(list, max)
 end
 local function word(x) return type(x) == "string" and #x <= 12 and x or nil end
 
-local function recordWins(r)
+local function active(player) local seat = seats[player] return seat ~= nil and seat.room.stage ~= "ended" end
+local function snap(r, idx)
+  local s = Match.snapshot(r, idx)
+  s.ranked, s.table, s.reward = r.ranked, r.table, r.rewards and r.rewards[idx] or nil
+  return s
+end
+
+local function finish(r)
   if r.stage ~= "ended" or r.counted then return end
   r.counted = true
-  local winner = r.humans and r.humans[r.winner]
-  if winner and winner.Parent then
-    local stats = winner:FindFirstChild("leaderstats")
-    local wins = stats and stats:FindFirstChild("Wins")
-    if wins then wins.Value = wins.Value + 1; task.spawn(saveWins, winner) end
+  r.rewards = {}
+  local played = #r.history >= 2 or (r.shootout ~= nil and #r.shootout.history >= 2)
+  for idx = 1, 2 do
+    local player = r.humans[idx]
+    local p = player and profiles[player]
+    if p then
+      local won = r.winner == idx
+      local reward = Shop.reward(won, r.forfeit == idx, played, r.vsBot, r.ranked, p.rp)
+      p.coins = p.coins + reward.coins
+      p.rp = p.rp + reward.rp
+      if won then p.wins = p.wins + 1 end
+      r.rewards[idx] = reward
+      sync(player)
+      if reward.rp ~= 0 then task.spawn(dress, player) end
+      task.spawn(saveProfile, player)
+    end
   end
 end
 
 local function pushRival(player)
   local seat = seats[player]
   if seat and seat.rival and seat.rival.Parent then
-    update:FireClient(seat.rival, {state = Match.snapshot(seat.room, 3 - seat.idx)})
+    update:FireClient(seat.rival, {state = snap(seat.room, 3 - seat.idx)})
   end
 end
-
 local function leaveQueue(player) for mode, p in pairs(queue) do if p == player then queue[mode] = nil end end end
 local function forfeit(player)
   local seat = seats[player]
   if not seat then return end
-  if Match.forfeit(seat.room, seat.idx) then recordWins(seat.room); pushRival(player) end
+  if Match.forfeit(seat.room, seat.idx) then finish(seat.room); pushRival(player) end
+end
+-- Leaves the match for good, so an old rival can't push its screens to this player any more.
+local function detach(player)
+  forfeit(player)
+  local seat = seats[player]
+  local other = seat and seat.rival and seats[seat.rival]
+  if other and other.room == seat.room then other.rival = nil end
+  seats[player] = nil
 end
 
-local function start(player, rival, mode, difficulty)
-  forfeit(player); if rival then forfeit(rival) end
-  local r = Match.new(Cards, player.DisplayName, mode, difficulty, roll, rival and rival.DisplayName or nil)
-  r.vsBot = rival == nil
+local function start(player, rival, mode, difficulty, tableLabel)
+  detach(player); leaveQueue(player)
+  if rival then detach(rival); leaveQueue(rival) end
+  local ranked = mode == "ranked"
+  local r = Match.new(Cards, player.DisplayName, ranked and "quick" or mode, difficulty, roll, rival and rival.DisplayName or nil)
+  r.vsBot, r.ranked, r.table = rival == nil, ranked, tableLabel
   r.humans = {player, rival}
   seats[player] = {room = r, idx = 1, rival = rival}
   if rival then seats[rival] = {room = r, idx = 2, rival = player} end
+  refreshServerBoard()
   return r
 end
 
-Players.PlayerAdded:Connect(addLeaderstats)
-for _, p in ipairs(Players:GetPlayers()) do addLeaderstats(p) end
-Players.PlayerRemoving:Connect(function(player)
-  leaveQueue(player); forfeit(player); saveWins(player)
-  local seat = seats[player]
-  if seat and seat.rival then local other = seats[seat.rival] if other then other.rival = nil end end
-  seats[player] = nil
-end)
+-- Boards.
+local function statusOf(player)
+  if active(player) then return "In a match" end
+  for _, p in pairs(queue) do if p == player then return "Finding a match" end end
+  if atTable[player] then return "At a table" end
+  return "In the lobby"
+end
+function refreshServerBoard()
+  local people = {}
+  for _, player in ipairs(Players:GetPlayers()) do if profiles[player] then table.insert(people, player) end end
+  table.sort(people, function(a, b)
+    if profiles[a].rp ~= profiles[b].rp then return profiles[a].rp > profiles[b].rp end
+    return a.UserId < b.UserId
+  end)
+  local lines = {}
+  for i, player in ipairs(people) do
+    lines[i] = {player.DisplayName .. " · " .. Shop.rankFor(profiles[player].rp) .. " " .. profiles[player].rp .. " RP", statusOf(player)}
+  end
+  lobby.setBoard("server", lines)
+end
+local names = {}
+local function refreshTopBoard()
+  local entries
+  if rankStore then
+    local ok, page = pcall(function() return rankStore:GetSortedAsync(false, 10):GetCurrentPage() end)
+    if ok then entries = page end
+  end
+  if not entries then lobby.setBoard("top", {{"Rankings are offline", ""}}) return end
+  local lines = {}
+  for i, entry in ipairs(entries) do
+    if not names[entry.key] then
+      local ok, name = pcall(function() return Players:GetNameFromUserIdAsync(tonumber(entry.key)) end)
+      if ok then names[entry.key] = name end
+    end
+    lines[i] = {i .. ". " .. (names[entry.key] or "Player"), entry.value .. " RP"}
+  end
+  if #lines == 0 then lines[1] = {"Win a ranked match to be first", ""} end
+  lobby.setBoard("top", lines)
+end
+
+-- 1v1 tables: the match starts once two different players are sitting opposite each other.
+local function sitter(seat)
+  local humanoid = seat.Occupant
+  return humanoid and Players:GetPlayerFromCharacter(humanoid.Parent) or nil
+end
+for _, t in ipairs(lobby.tables) do
+  local sitting = {}
+  local function changed()
+    local a, b = sitter(t.seats[1]), sitter(t.seats[2])
+    for i, now in pairs({a or false, b or false}) do
+      local before = sitting[i]
+      if before and before ~= now and atTable[before] == t.label then
+        atTable[before] = nil
+        if before.Parent then update:FireClient(before, {table = false}) end
+      end
+      sitting[i] = now or nil
+    end
+    for _, player in pairs(sitting) do
+      if not atTable[player] then
+        atTable[player] = t.label
+        leaveQueue(player)
+        update:FireClient(player, {table = t.label, queued = false})
+      end
+    end
+    if a and b and not active(a) and not active(b) then
+      local r = start(a, b, t.mode, "pro", t.label)
+      update:FireClient(a, {state = snap(r, 1)})
+      update:FireClient(b, {state = snap(r, 2)})
+    end
+    t.setStatus(a and b and "Match on" or (a or b) and "1 seat open: sit to play" or "Sit down to play")
+    refreshServerBoard()
+  end
+  for _, seat in ipairs(t.seats) do seat:GetPropertyChangedSignal("Occupant"):Connect(changed) end
+end
+
+local function join(player)
+  local stats = Instance.new("Folder")
+  stats.Name = "leaderstats"
+  for _, name in ipairs({"RP", "Wins"}) do
+    local value = Instance.new("IntValue")
+    value.Name = name; value.Parent = stats
+  end
+  stats.Parent = player
+  player.CharacterAdded:Connect(function() dress(player) end)
+  local profile = loadProfile(player)
+  if not player.Parent then return end -- left while loading
+  profiles[player] = profile
+  sync(player)
+  dress(player)
+end
 
 remote.OnServerInvoke = function(player, action, data)
   if type(data) ~= "table" then data = {} end
+  if action == "profile" then return {profile = view(player)} end
   if action == "new" then
-    leaveQueue(player)
-    local r = start(player, nil, word(data.mode), word(data.difficulty))
-    return {state = Match.snapshot(r, 1)}
+    return {state = snap(start(player, nil, word(data.mode), word(data.difficulty)), 1)}
   end
   if action == "queue" then
+    if active(player) then return {error = "Finish your match first."} end
     local mode = word(data.mode)
-    if mode ~= "quick" and mode ~= "full" and mode ~= "penalties" then mode = "quick" end
+    if mode ~= "quick" and mode ~= "full" and mode ~= "penalties" and mode ~= "ranked" then mode = "quick" end
+    if mode == "ranked" and not profiles[player] then return {error = "Your profile is still loading."} end
     leaveQueue(player)
     local waiting = queue[mode]
     if waiting and waiting ~= player and waiting.Parent then
-      queue[mode] = nil
       local r = start(waiting, player, mode, "pro")
-      update:FireClient(waiting, {state = Match.snapshot(r, 1)})
-      return {state = Match.snapshot(r, 2)}
+      update:FireClient(waiting, {state = snap(r, 1)})
+      return {state = snap(r, 2)}
     end
     queue[mode] = player
+    refreshServerBoard()
     return {queued = mode}
   end
-  if action == "unqueue" then leaveQueue(player) return {queued = false} end
+  if action == "unqueue" then leaveQueue(player); refreshServerBoard() return {queued = false} end
+  if action == "lobby" then
+    detach(player)
+    -- Stand up, so sitting down again starts a rematch.
+    local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if humanoid then humanoid.Sit = false end
+    refreshServerBoard()
+    return {lobby = true, profile = view(player)}
+  end
+  if action == "buy" or action == "equip" then
+    local p, item = profiles[player], Shop.byId[word(data.id) or ""]
+    if not p then return {error = "Your profile is still loading."} end
+    if not item then return {error = "That item isn't in the shop."} end
+    if action == "buy" then
+      if p.owned[item.id] then return {error = "You already own that."} end
+      if p.coins < item.price then return {error = "You need " .. (item.price - p.coins) .. " more coins."} end
+      p.coins = p.coins - item.price
+      p.owned[item.id] = true
+      p[item.kind] = item.id
+      task.spawn(saveProfile, player)
+    else
+      if not p.owned[item.id] then return {error = "Buy it first."} end
+      p[item.kind] = p[item.kind] ~= item.id and item.id or nil
+    end
+    task.spawn(dress, player)
+    return {profile = view(player)}
+  end
   local seat = seats[player]
   if not seat then return {error = "Start a match first."} end
   local r, idx = seat.room, seat.idx
@@ -2336,19 +2585,202 @@ remote.OnServerInvoke = function(player, action, data)
     return {error = "Unknown action."}
   end
   if not ok then return {error = err or "That move isn't allowed."} end
-  recordWins(r)
+  finish(r)
   pushRival(player)
-  return {state = Match.snapshot(r, idx)}
+  return {state = snap(r, idx)}
 end
+remote.Parent = shared
+update.Parent = shared
+
+Players.PlayerAdded:Connect(join)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(join, player) end
+Players.PlayerRemoving:Connect(function(player)
+  leaveQueue(player); detach(player); saveProfile(player)
+  atTable[player] = nil
+  profiles[player] = nil
+  refreshServerBoard()
+end)
+game:BindToClose(function() for _, player in ipairs(Players:GetPlayers()) do saveProfile(player) end end)
+
+refreshServerBoard()
+task.spawn(function()
+  while true do
+    refreshTopBoard()
+    if not task.wait(60) then break end
+  end
+end)
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Lobby</string><ProtectedString name="Source"><![CDATA[-- Builds the lobby in code: a football-pitch plaza with match kiosks, 1v1 tables, a shop and two boards.
+-- Returns {tables = {{label, mode, seats = {a, b}, setStatus = fn}}, setBoard = fn(which, lines)}.
+local Lobby = {}
+
+local LIME, BLUE = Color3.fromRGB(198, 244, 93), Color3.fromRGB(124, 196, 255)
+local GOLD, RED = Color3.fromRGB(246, 212, 107), Color3.fromRGB(255, 138, 101)
+local DARK, PANEL = Color3.fromRGB(13, 21, 16), Color3.fromRGB(22, 34, 27)
+local WHITE, WOOD = Color3.fromRGB(238, 244, 232), Color3.fromRGB(110, 78, 52)
+
+function Lobby.build(parent)
+  local model = Instance.new("Folder")
+  model.Name = "Lobby"
+
+  local function part(name, size, cframe, color, material, props)
+    local p = Instance.new("Part")
+    p.Name = name; p.Size = size; p.CFrame = cframe; p.Color = color
+    p.Material = material or Enum.Material.SmoothPlastic
+    p.Anchored = true; p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+    for k, v in pairs(props or {}) do p[k] = v end
+    p.Parent = model
+    return p
+  end
+  local function label(parentGui, str, size, position, color, props)
+    local t = Instance.new("TextLabel")
+    t.BackgroundTransparency = 1; t.Size = size; t.Position = position; t.Text = str
+    t.TextColor3 = color; t.TextScaled = true; t.Font = Enum.Font.GothamBlack
+    for k, v in pairs(props or {}) do t[k] = v end
+    t.Parent = parentGui
+    return t
+  end
+  -- Floating sign that always faces the player.
+  local function sign(adornee, title, color, height, sub)
+    local g = Instance.new("BillboardGui")
+    g.Size = UDim2.fromScale(12, 4); g.StudsOffsetWorldSpace = Vector3.new(0, height, 0); g.MaxDistance = 140; g.Adornee = adornee
+    label(g, title, UDim2.fromScale(1, .6), UDim2.fromScale(0, 0), color, {TextStrokeTransparency = .4})
+    local s = label(g, sub or "", UDim2.fromScale(1, .32), UDim2.fromScale(0, .64), WHITE, {TextStrokeTransparency = .4, Font = Enum.Font.GothamBold})
+    g.Parent = adornee
+    return s
+  end
+  local function prompt(target, action, object, open)
+    local p = Instance.new("ProximityPrompt")
+    p.ActionText = action; p.ObjectText = object; p.HoldDuration = 0; p.MaxActivationDistance = 12; p.RequiresLineOfSight = false
+    p:SetAttribute("Open", open)
+    p.Parent = target
+  end
+
+  -- Pitch: striped grass, white lines and a low wall that is too high to jump.
+  for i = 0, 8 do
+    part("Grass", Vector3.new(180, 2, 20), CFrame.new(0, -1, -80 + i * 20), i % 2 == 0 and Color3.fromRGB(58, 125, 68) or Color3.fromRGB(66, 140, 77), Enum.Material.Grass)
+  end
+  part("HalfwayLine", Vector3.new(172, .1, .8), CFrame.new(0, .05, 0), WHITE)
+  for i = 0, 35 do
+    local a = i / 36 * math.pi * 2
+    part("CircleLine", Vector3.new(2.9, .1, .8), CFrame.new(math.sin(a) * 16, .06, math.cos(a) * 16) * CFrame.Angles(0, a, 0), WHITE)
+  end
+  for _, s in ipairs({-1, 1}) do
+    part("Wall", Vector3.new(182, 14, 2), CFrame.new(0, 7, s * 91), PANEL)
+    part("Wall", Vector3.new(2, 14, 182), CFrame.new(s * 91, 7, 0), PANEL)
+    part("WallTrim", Vector3.new(182, .6, 2.2), CFrame.new(0, 14.2, s * 91), LIME, Enum.Material.Neon)
+    part("WallTrim", Vector3.new(2.2, .6, 182), CFrame.new(s * 91, 14.2, 0), LIME, Enum.Material.Neon)
+    for _, z in ipairs({-1, 1}) do
+      part("FloodlightPole", Vector3.new(2, 44, 2), CFrame.new(s * 86, 22, z * 86), Color3.fromRGB(90, 100, 94), Enum.Material.Metal)
+      local lamp = part("Floodlight", Vector3.new(9, 5, 9), CFrame.new(s * 86, 45, z * 86), WHITE, Enum.Material.Neon)
+      local light = Instance.new("PointLight")
+      light.Range = 60; light.Brightness = 1.2; light.Parent = lamp
+    end
+  end
+
+  -- Centrepiece.
+  part("Plinth", Vector3.new(9, 3, 9), CFrame.new(0, 1.5, 0), PANEL)
+  local ball = part("BigBall", Vector3.new(8, 8, 8), CFrame.new(0, 7, 0), WHITE, Enum.Material.SmoothPlastic, {Shape = Enum.PartType.Ball})
+  sign(ball, "FINAL WHISTLE", LIME, 8, "Outthink the other manager")
+
+  local spawnPad = Instance.new("SpawnLocation")
+  spawnPad.Name = "Spawn"; spawnPad.Size = Vector3.new(16, 1, 10); spawnPad.CFrame = CFrame.new(0, .5, 62)
+  spawnPad.Anchored = true; spawnPad.Neutral = true; spawnPad.Duration = 0; spawnPad.Color = PANEL
+  spawnPad.Parent = model
+
+  -- Match kiosks near the spawn.
+  local function kiosk(x, z, title, sub, color, action, open)
+    part("KioskPad", Vector3.new(14, .4, 14), CFrame.new(x, .2, z), PANEL)
+    part("KioskGlow", Vector3.new(11, .2, 11), CFrame.new(x, .5, z), color, Enum.Material.Neon, {Transparency = .45, CanCollide = false})
+    local post = part("Kiosk", Vector3.new(4, 5, 2), CFrame.new(x, 2.9, z), DARK)
+    sign(post, title, color, 6, sub)
+    prompt(post, action, title, open)
+  end
+  kiosk(-24, 32, "QUICK MATCH", "1v1, any player here", LIME, "Find a match", "quick")
+  kiosk(24, 32, "RANKED", "1v1 for rank points", GOLD, "Find a ranked match", "ranked")
+  kiosk(0, -34, "COACH AI", "Practise solo", BLUE, "Choose a match", "coach")
+
+  -- 1v1 tables: sit opposite another player and the match starts.
+  local tables = {}
+  local function matchTable(x, z, title, mode, color)
+    part("TableRug", Vector3.new(16, .2, 18), CFrame.new(x, .1, z), PANEL, Enum.Material.Fabric)
+    part("TableLeg", Vector3.new(2, 2.6, 2), CFrame.new(x, 1.3, z), DARK)
+    local top = part("TableTop", Vector3.new(8, .5, 5), CFrame.new(x, 2.85, z), WOOD, Enum.Material.Wood)
+    part("TableMat", Vector3.new(6.5, .1, 3.8), CFrame.new(x, 3.15, z), color)
+    local seats = {}
+    for i, side in ipairs({1, -1}) do
+      -- A seat faces its own -Z, so the far one is turned to face the table.
+      local at = CFrame.new(x, 1.5, z + side * 4.5) * CFrame.Angles(0, side == 1 and 0 or math.pi, 0)
+      local seat = Instance.new("Seat")
+      seat.Name = "Seat" .. i; seat.Size = Vector3.new(3, 1, 3); seat.CFrame = at; seat.Color = color; seat.Anchored = true
+      seat.Parent = model
+      part("SeatBack", Vector3.new(3, 3, .5), at * CFrame.new(0, 2, 1.5), color)
+      part("SeatBase", Vector3.new(1.4, 1, 1.4), at * CFrame.new(0, -1, 0), DARK)
+      seats[i] = seat
+    end
+    local status = sign(top, title, color, 6, "Sit down to play")
+    table.insert(tables, {label = title, mode = mode, seats = seats, setStatus = function(s) status.Text = s end})
+  end
+  for i, x in ipairs({-72, -48}) do
+    matchTable(x, 34, "QUICK 1v1", "quick", LIME)
+    matchTable(x, 0, "TACTICAL 1v1", "full", BLUE)
+    matchTable(x, -34, "PENALTIES 1v1", "penalties", RED)
+  end
+
+  -- Shop stall.
+  part("ShopFloor", Vector3.new(26, .4, 34), CFrame.new(66, .2, 0), PANEL)
+  part("ShopBack", Vector3.new(1, 14, 34), CFrame.new(79, 7, 0), DARK)
+  part("ShopRoof", Vector3.new(27, 1, 36), CFrame.new(66, 14.5, 0), GOLD)
+  for _, z in ipairs({-16, 16}) do part("ShopPost", Vector3.new(1, 14, 1), CFrame.new(54, 7, z), GOLD) end
+  local counter = part("ShopCounter", Vector3.new(3, 4, 20), CFrame.new(66, 2.4, 0), WOOD, Enum.Material.Wood)
+  for i, color in ipairs({LIME, BLUE, RED, GOLD}) do
+    part("ShopDisplay", Vector3.new(2, 2, 2), CFrame.new(66, 5.4, -10 + i * 4), color, Enum.Material.Neon)
+  end
+  sign(counter, "SHOP", GOLD, 15, "Titles and trails")
+  prompt(counter, "Browse", "Shop", "shop")
+
+  -- Two big boards on the far wall. Their Back face (+Z) looks at the spawn.
+  local boards = {}
+  local function board(key, x, title, color)
+    local screen = part("Board_" .. key, Vector3.new(38, 26, 1), CFrame.new(x, 17, -84), DARK)
+    for _, dx in ipairs({-15, 15}) do part("BoardPost", Vector3.new(1.5, 5, 1.5), CFrame.new(x + dx, 2, -84), PANEL) end
+    local g = Instance.new("SurfaceGui")
+    g.Face = Enum.NormalId.Back; g.CanvasSize = Vector2.new(760, 520); g.LightInfluence = 0
+    label(g, title, UDim2.fromOffset(720, 56), UDim2.fromOffset(20, 14), color)
+    local rows = {}
+    for i = 1, 10 do
+      local y = 80 + (i - 1) * 43
+      local left = label(g, "", UDim2.fromOffset(470, 34), UDim2.fromOffset(24, y), WHITE, {Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left})
+      local right = label(g, "", UDim2.fromOffset(230, 34), UDim2.fromOffset(506, y), color, {Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right})
+      rows[i] = {left, right}
+    end
+    g.Parent = screen
+    boards[key] = rows
+  end
+  board("top", -24, "TOP MANAGERS", GOLD)
+  board("server", 24, "IN THIS SERVER", LIME)
+
+  model.Parent = parent
+  return {tables = tables, setBoard = function(key, lines)
+    for i, row in ipairs(boards[key]) do
+      local line = lines[i]
+      row[1].Text = line and line[1] or ""; row[2].Text = line and line[2] or ""
+    end
+  end}
+end
+
+return Lobby
 ]]></ProtectedString></Properties></Item></Item>
-<Item class="StarterPlayer" referent="RBX9"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX8"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX7"><Properties><string name="Name">MatchClient</string><ProtectedString name="Source"><![CDATA[-- Final Whistle client: builds every screen in code from the server's match snapshot.
+<Item class="StarterPlayer" referent="RBX11"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX10"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX9"><Properties><string name="Name">MatchClient</string><ProtectedString name="Source"><![CDATA[-- Final Whistle client: the lobby menu, the shop, and every match screen, built in code from the
+-- server's snapshots.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local shared = ReplicatedStorage:WaitForChild("FinalWhistle")
 local Engine = require(shared:WaitForChild("Engine"))
 local Cards = require(shared:WaitForChild("Cards"))
+local Shop = require(shared:WaitForChild("Shop"))
 local remote = shared:WaitForChild("MatchAction")
 local updates = shared:WaitForChild("MatchUpdate")
 local player = Players.LocalPlayer
@@ -2365,7 +2797,10 @@ local ATTACK_ROLES, DEFENSE_ROLES = Engine.ATTACK_ROLES, Engine.DEFENSE_ROLES
 local state, ui = nil, {}
 local draft = {slots = {}, armed = {}, marks = {1, 2}, taker = nil, keeper = nil, dir = nil}
 local mode, difficulty = "quick", "pro"
-local queued = false
+local queued = false     -- the queue this player is waiting in, or false
+local atTable = false    -- the 1v1 table they are sitting at, or false
+local profile = nil      -- coins, rank points and shop items
+local openScreen = nil   -- the practice or shop screen, if one is open
 local busy = false
 
 -- Small helpers to build instances.
@@ -2438,13 +2873,22 @@ local function card(parent, id, opts)
 end
 
 -- Screen skeleton: a centred, scrolling column.
-local gui = make("ScreenGui", {Name = "FinalWhistle", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
-local root = make("Frame", {Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.bg})
+local gui = make("ScreenGui", {Name = "FinalWhistle", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 10, ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
+local root = make("Frame", {Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.bg, Visible = false, Active = true})
 local scroll = make("ScrollingFrame", {Parent = root, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6, BorderSizePixel = 0})
 local column = make("Frame", {Parent = scroll, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 60), Size = UDim2.new(1, -24, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1},
   {make("UISizeConstraint", {MaxSize = Vector2.new(920, math.huge)}), list(12)})
-local toast = make("TextLabel", {Parent = root, AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -20), Size = UDim2.new(.9, 0, 0, 44), BackgroundColor3 = C.lime, TextColor3 = C.dark, TextSize = 15,
+local toast = make("TextLabel", {Parent = gui, AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -20), Size = UDim2.new(.9, 0, 0, 44), BackgroundColor3 = C.lime, TextColor3 = C.dark, TextSize = 15,
   Font = Enum.Font.GothamBold, Text = "", Visible = false, TextWrapped = true, ZIndex = 10}, {corner(10), make("UISizeConstraint", {MaxSize = Vector2.new(460, 60)})})
+-- Lobby menu: your rank and coins at the top, buttons down the left, and a banner while you wait.
+local hud = make("Frame", {Parent = gui, Name = "Hud", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1})
+local hudStats = make("TextLabel", {Parent = hud, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 62), Size = UDim2.fromOffset(280, 34), BackgroundColor3 = C.panel,
+  Text = "Loading your profile…", TextSize = 14, Font = Enum.Font.GothamBold, TextColor3 = C.gold}, {corner(17), stroke(C.line)})
+local hudWait = make("TextLabel", {Parent = hud, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 104), Size = UDim2.new(.6, 0, 0, 48), BackgroundColor3 = C.lime, Visible = false,
+  Text = "", TextSize = 14, TextWrapped = true, Font = Enum.Font.GothamBold, TextColor3 = C.dark}, {corner(10), make("UISizeConstraint", {MaxSize = Vector2.new(420, 60)})})
+local hudCancel = make("TextButton", {Parent = hud, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 158), Size = UDim2.fromOffset(120, 36), BackgroundColor3 = C.panel, Visible = false,
+  Text = "Cancel", TextSize = 14, Font = Enum.Font.GothamBold, TextColor3 = C.text}, {corner(10), stroke(C.line)})
+local hudMenu = make("Frame", {Parent = hud, AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 14, .42, 0), Size = UDim2.fromOffset(132, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1}, {list(8)})
 local toastId = 0
 local function showToast(msg)
   toastId = toastId + 1
@@ -2454,14 +2898,47 @@ local function showToast(msg)
 end
 local function clear() for _, ch in ipairs(column:GetChildren()) do if not ch:IsA("UIListLayout") and not ch:IsA("UISizeConstraint") then ch:Destroy() end end order = 0 end
 
-local render, home, waitingScreen
+local render, lobby
+-- The match, shop and practice screens cover the lobby. While one is open the avatar stands still
+-- and kiosk prompts are hidden.
+local function setOpen(open)
+  root.Visible = open
+  hud.Visible = not open
+  ProximityPromptService.Enabled = not open
+  pcall(function()
+    local scripts = player:FindFirstChild("PlayerScripts")
+    local module = scripts and scripts:FindFirstChild("PlayerModule")
+    if not module then return end
+    local controls = require(module):GetControls()
+    if open then controls:Disable() else controls:Enable() end
+  end)
+end
+local function updateHud()
+  if profile then hudStats.Text = string.format("%s · %d RP · %d coins", string.upper(profile.rank), profile.rp, profile.coins) end
+  if queued then hudWait.Text = queued == "ranked" and "Finding a ranked rival. Look around while you wait." or "Finding a rival. Look around while you wait."
+  elseif atTable then hudWait.Text = atTable .. ": waiting for someone to sit opposite. Jump to leave." end
+  hudWait.Visible = (queued or atTable) and true or false
+  hudCancel.Visible = queued and true or false
+end
 local function rivalName() return state and state.names[3 - state.you] or "your rival" end
 local function accept(newState)
   local before = state
   state = newState
   queued = false
+  openScreen = nil
   if not before or before.phase ~= state.phase or before.turn ~= state.turn then draft = {slots = {}, armed = {}, marks = {1, 2}} end
+  updateHud()
+  setOpen(true)
   render()
+end
+local function receive(res)
+  if res.profile then profile = res.profile end
+  if res.table ~= nil then atTable = res.table end
+  if res.queued ~= nil then queued = res.queued end
+  if res.lobby then lobby() end
+  if res.state then accept(res.state) return end
+  updateHud()
+  if openScreen then openScreen() end
 end
 local function send(action, data)
   if busy then return end
@@ -2470,37 +2947,42 @@ local function send(action, data)
   busy = false
   if not ok then warn(res) showToast("Something went wrong. Try again.") return end
   if res.error then showToast(res.error) return end
-  if res.queued ~= nil then queued = res.queued; if queued then waitingScreen() else home() end return end
-  accept(res.state)
+  receive(res)
 end
--- A human rival's move, pushed by the server.
-updates.OnClientEvent:Connect(function(data) if type(data) == "table" and data.state then accept(data.state) end end)
+-- News from the server: a rival's move, a table, or new coins and rank points.
+updates.OnClientEvent:Connect(function(data) if type(data) == "table" then receive(data) end end)
 
-function waitingScreen()
+function lobby()
+  state, openScreen = nil, nil
   clear()
-  local p = panel(column)
-  text(p, "FINDING A RIVAL", 12, C.lime, true)
-  text(p, "Waiting for another player in this server to pick the same mode. Ask a friend to join and choose Play someone in this server.", 16, C.text)
-  button(p, "Cancel", function() send("unqueue", {}) end, false)
+  setOpen(false)
+  updateHud()
 end
-function home()
-  state = nil
+local function show(screen)
+  if state then return end
+  openScreen = screen
+  setOpen(true)
+  screen()
+end
+local function queueFor(kind) lobby(); send("queue", {mode = kind}) end
+
+local function practiceScreen()
   clear()
-  text(column, "FINAL WHISTLE", 30, C.lime, true)
+  text(column, "COACH AI", 30, C.lime, true)
   text(column, "Outthink the other manager. Each possession, the attacker picks three players and the defender picks two defenders and a keeper. Then the defender chooses who to mark. Abilities, chemistry and shape all count.", 15, C.muted)
   local p = panel(column)
   text(p, "MODE", 12, C.lime, true)
   local modes = row(p)
   for _, m in ipairs({{"quick", "Quick · 6 possessions"}, {"full", "Tactical · 12 possessions"}, {"penalties", "Penalties only"}}) do
-    button(modes, m[2], function() mode = m[1]; home() end, mode == m[1], .32)
+    button(modes, m[2], function() mode = m[1]; practiceScreen() end, mode == m[1], .32)
   end
-  text(p, "COACH AI", 12, C.lime, true)
+  text(p, "DIFFICULTY", 12, C.lime, true)
   local diffs = row(p)
   for _, d in ipairs({{"rookie", "Rookie"}, {"pro", "Pro"}, {"legend", "Legend"}}) do
-    button(diffs, d[2], function() difficulty = d[1]; home() end, difficulty == d[1], .32)
+    button(diffs, d[2], function() difficulty = d[1]; practiceScreen() end, difficulty == d[1], .32)
   end
   button(p, "Kick off against Coach AI", function() send("new", {mode = mode, difficulty = difficulty}) end, true)
-  button(p, "Play someone in this server", function() send("queue", {mode = mode}) end, false)
+  button(p, "Close", lobby, false)
   local how = panel(column)
   text(how, "HOW A POSSESSION WORKS", 12, C.lime, true)
   text(how, "1. Attacker: pick a Finisher, a Creator and a Runner. Defender: pick two defenders and a keeper.", 14)
@@ -2508,6 +2990,40 @@ function home()
   text(how, "3. The defender marks two of the three attackers. The unmarked one gets a free run.", 14)
   text(how, "4. Attack against defence, plus the marking duels and the keeper. A positive margin is a goal.", 14)
 end
+
+local function shopScreen()
+  clear()
+  text(column, "SHOP", 30, C.gold, true)
+  text(column, (profile and profile.coins or 0) .. " coins. Earn more by finishing matches. Items only change how you look.", 15, C.muted)
+  for _, kind in ipairs({{"title", "TITLES"}, {"trail", "TRAILS"}}) do
+    local p = panel(column)
+    text(p, kind[2], 12, C.lime, true)
+    for _, item in ipairs(Shop.items) do
+      if item.kind == kind[1] then
+        local r = row(p)
+        local name = text(r, item.name, 17, Color3.fromRGB(item.color[1], item.color[2], item.color[3]), true)
+        name.Size = UDim2.new(.5, 0, 0, 0)
+        local owned = profile and Engine.contains(profile.owned, item.id)
+        local equipped = profile and profile[item.kind] == item.id
+        button(r, equipped and "Take off" or owned and "Wear" or ("Buy · " .. item.price .. " coins"), function()
+          send(owned and "equip" or "buy", {id = item.id})
+        end, not owned and profile ~= nil and profile.coins >= item.price, .45)
+      end
+    end
+  end
+  button(column, "Close", lobby, false)
+end
+
+local OPEN = {
+  quick = function() queueFor("quick") end, ranked = function() queueFor("ranked") end,
+  coach = function() show(practiceScreen) end, shop = function() show(shopScreen) end,
+}
+ProximityPromptService.PromptTriggered:Connect(function(prompt)
+  local open = OPEN[prompt:GetAttribute("Open")]
+  if open and not state and not busy then open() end
+end)
+for _, b in ipairs({{"Quick Match", "quick"}, {"Ranked", "ranked"}, {"Coach AI", "coach"}, {"Shop", "shop"}}) do button(hudMenu, b[1], OPEN[b[2]], b[2] == "quick") end
+hudCancel.Activated:Connect(function() send("unqueue", {}) end)
 
 local function scoreboard()
   local p = panel(column)
@@ -2732,13 +3248,20 @@ local function endScreen()
   local goals = {}
   for _, h in ipairs(state.history) do table.insert(goals, h.goal and (h.attacker == state.you and "●" or "○") or "·") end
   if #goals > 0 then text(p, table.concat(goals, " "), 18, C.muted) end
+  if state.reward then
+    local rp = state.ranked and string.format("   %+d RP", state.reward.rp) or ""
+    text(p, "+" .. state.reward.coins .. " coins" .. rp, 18, C.gold, true)
+  end
   if state.vsBot then button(p, "Play again", function() send("new", {mode = mode, difficulty = difficulty}) end, true)
-  else button(p, "Find another match", function() send("queue", {mode = mode}) end, true) end
-  button(p, "Home", home, false)
+  elseif not state.table then
+    local again = state.ranked and "ranked" or state.mode
+    button(p, "Find another match", function() send("lobby", {}); send("queue", {mode = again}) end, true)
+  end
+  button(p, "Back to lobby", function() send("lobby", {}) end, false)
 end
 
 function render()
-  if not state then return home() end
+  if not state then return end
   clear()
   scoreboard()
   if state.stage == "ended" then endScreen()
@@ -2749,6 +3272,7 @@ function render()
 end
 
 gui.Parent = player:WaitForChild("PlayerGui")
-home()
+lobby()
+send("profile", {})
 ]]></ProtectedString></Properties></Item></Item></Item>
 </roblox>
