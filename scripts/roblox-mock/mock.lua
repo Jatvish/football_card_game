@@ -52,7 +52,11 @@ end
 function methods:GetDataStore(name) return openStore(name) end
 function methods:GetOrderedDataStore(name) return openStore(name) end
 function methods:GetPlayers() return MOCK_PLAYERS end
-function methods:Play() local c = self._signals.Completed if c then c:Fire() end end
+function methods:Play()
+  local target = rawget(self, "_target")
+  if target then for k, v in pairs(rawget(self, "_goals") or {}) do target[k] = v end end
+  local c = self._signals.Completed if c then c:Fire() end
+end
 local SIGNALS = {Activated = true, MouseButton1Click = true, PlayerAdded = true, PlayerRemoving = true, Changed = true, OnClientEvent = true, Completed = true, CharacterAdded = true, PromptTriggered = true}
 Inst.__index = function(o, k)
   if methods[k] then return methods[k] end
@@ -81,27 +85,31 @@ end
 Instance = {new = function(class, parent) local o = newInstance(class) if parent then o.Parent = parent end return o end}
 
 local function struct(name) return function(...) return {kind = name, args = {...}} end end
-UDim = {new = struct("UDim")}
-UDim2 = {new = struct("UDim2"), fromOffset = struct("UDim2"), fromScale = struct("UDim2")}
+UDim = {new = function(s, o) return {kind = "UDim", s = s or 0, o = o or 0} end}
+local function udim2(xs, xo, ys, yo) return {kind = "UDim2", xs = xs or 0, xo = xo or 0, ys = ys or 0, yo = yo or 0} end
+UDim2 = {new = udim2, fromOffset = function(x, y) return udim2(0, x, 0, y) end, fromScale = function(x, y) return udim2(x, 0, y, 0) end}
 Vector2 = {new = struct("Vector2")}
 Vector3 = {new = struct("Vector3")}
 NumberSequence = {new = struct("NumberSequence")}
 local cf = {}
 cf.__mul = function(a, b) return setmetatable({kind = "CFrame"}, cf) end
 CFrame = {new = function() return setmetatable({kind = "CFrame"}, cf) end, Angles = function() return setmetatable({kind = "CFrame"}, cf) end}
-local function color(...) return {kind = "Color3", args = {...}, Lerp = function(self, other, t) return self end} end
-Color3 = {fromRGB = color, new = color}
-ColorSequence = {new = struct("ColorSequence")}
+local color
+local function lerp(self, o, t) return color(self.r + (o.r - self.r) * t, self.g + (o.g - self.g) * t, self.b + (o.b - self.b) * t) end
+function color(r, g, b) return {kind = "Color3", r = r, g = g, b = b, Lerp = lerp} end
+Color3 = {fromRGB = function(r, g, b) return color(r / 255, g / 255, b / 255) end, new = color}
+ColorSequence = {new = function(a, b) return {kind = "ColorSequence", a = a, b = b or a} end}
 TweenInfo = {new = struct("TweenInfo")}
 Enum = setmetatable({}, {__index = function(_, a) return setmetatable({}, {__index = function(_, b) return a .. "." .. b end}) end})
 Random = {new = function() return {NextInteger = function(_, a, b) return math.random(a, b) end} end}
 warn = function(...) print('WARN', ...) end
-task = {delay = function(t, fn) end, wait = function() end, spawn = function(fn, ...) fn(...) end}
+task = {delay = function(t, fn, ...) fn(...) end, wait = function() end, spawn = function(fn, ...) fn(...) end}
 math.huge = math.huge
 
 local services = {}
 local function service(name) services[name] = services[name] or newInstance(name) return services[name] end
-service("TweenService")._props.Create = function() local t = newInstance("Tween") return t end
+-- A tween jumps straight to its goal when played, so previews show the final state.
+service("TweenService")._props.Create = function(_, obj, info, goals) local t = newInstance("Tween") rawset(t, "_target", obj) rawset(t, "_goals", goals) return t end
 game = {GetService = function(_, name) return service(name) end, BindToClose = function() end}
 MOCK_PLAYERS = {}
 local players = service("Players")

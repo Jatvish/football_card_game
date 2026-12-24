@@ -16,6 +16,6 @@ test('the Roblox rules use the same balance numbers as the website', () => {
 });
 test('the Roblox place file holds the current scripts (run scripts/build-roblox-place.mjs after changing them)', () => {
   const place = read('roblox/FinalWhistle.rbxlx');
-  for (const f of ['shared/Engine.lua', 'shared/Cards.lua', 'shared/Match.lua', 'shared/Shop.lua', 'server/Lobby.lua', 'server/MatchServer.server.lua', 'client/MatchClient.client.lua'])
+  for (const f of ['shared/Engine.lua', 'shared/Cards.lua', 'shared/Match.lua', 'shared/Shop.lua', 'shared/Photos.lua', 'server/Lobby.lua', 'server/MatchServer.server.lua', 'client/MatchClient.client.lua'])
     assert.ok(place.includes(read('roblox/src/' + f)), f);
 });

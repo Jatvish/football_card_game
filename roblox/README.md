@@ -58,4 +58,18 @@ The first compares 3,000 random possessions, penalties and lineup rules with the
 
 - Matching players across different servers. Quick Match and Ranked pair players in the same server.
 - Your club, coins and packs from the website. Coins here are separate. Roblox matches deal random squads, like Quick Match on the website.
-- Player photos. Roblox can't show images from the web, so cards show initials. Photos would need uploading to Roblox as decals.
+
+## Player photos
+
+Roblox only shows images uploaded to Roblox, so the photos have to be uploaded once to the account that publishes the game. Until then, cards show initials.
+
+1. On the Creator Hub, open **Open Cloud → API Keys** and create a key. Give it the **Assets** API with read and write access, and set it to expire after a day.
+2. Save the key in a file called `roblox-api-key.txt` in this repo's folder. It's in `.gitignore`, so it won't be committed.
+3. Run `python scripts/upload-roblox-photos.py <your Roblox user id>`. It uploads the 149 photos as decals and writes their ids to `src/shared/Photos.lua`. If it stops, run it again and it carries on.
+4. Run `node scripts/build-roblox-place.mjs`, then reopen the place file.
+
+The **Credits** button in the lobby lists each photographer and licence, as the photos' licences ask.
+
+## Checking the screens without Studio
+
+`python3 scripts/roblox-mock/preview.py /tmp/roblox-preview` plays a Coach AI match through the real client and writes each screen as an HTML page, with photos, so you can check the layout in a browser.

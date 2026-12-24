@@ -29,7 +29,7 @@ function SET_PLAYER(p) CURRENT_PLAYER = p end
 mk = L.eval('function(class,name,parent,src) local o=Instance.new(class) o.Name=name if src then o._source=src end if parent then o.Parent=parent end return o end')
 svc = L.eval('function(n) return game:GetService(n) end')
 folder = mk('Folder', 'FinalWhistle', svc('ReplicatedStorage'), None)
-for n in ['Engine', 'Cards', 'Match', 'Shop']: mk('ModuleScript', n, folder, (ROOT / 'shared' / (n + '.lua')).read_text(encoding='utf-8'))
+for n in ['Engine', 'Cards', 'Match', 'Shop', 'Photos']: mk('ModuleScript', n, folder, (ROOT / 'shared' / (n + '.lua')).read_text(encoding='utf-8'))
 mk('ModuleScript', 'Lobby', svc('ServerScriptService'), (ROOT / 'server/Lobby.lua').read_text(encoding='utf-8'))
 server = mk('Script', 'MatchServer', svc('ServerScriptService'), (ROOT / 'server/MatchServer.server.lua').read_text(encoding='utf-8'))
 G = L.globals()
@@ -60,21 +60,24 @@ class Client:
       return 'ended:' + next((t for t in T if t in ('You win!', 'You lose.', 'They left. You win.', 'You left the match.')), '?')
     if self.btn('Lock in lineup'): self.click(self.btn('Lock in lineup')); return 'lock'
     if self.btn('Pick three cards'):
-      cb = self.cards(); random.shuffle(cb)
-      cb.sort(key=lambda x: 0 if any('must play' in l for l in x[1]) else 1)
+      cb = [x for x in self.cards() if any(l.endswith(' uses') for l in x[1])]; random.shuffle(cb)
+      cb.sort(key=lambda x: 0 if 'PLAY NOW' in x[1] else 1)
       for b, _ in cb:
         if b._props.Active is False: continue
         self.click(b)
         if self.btn('Lock in lineup'): break
-      arm = [b for b in self.buttons() if b._props.Text.startswith('Arm: ')]
+      arm = [b for b in self.buttons() if b._props.Text.startswith('✦ ') and not b._props.Text.startswith('✦ ARMED')]
       if arm and random.random() < .5: self.click(random.choice(arm))
       return 'pick'
     if self.btn('Confirm marking'):
-      self.click(random.choice([b for b in self.buttons() if b._props.Text.startswith('Mark ')])); self.click(self.btn('Confirm marking')); return 'mark'
-    for t in ('Next possession', 'To full time', 'Next kick'):
+      marks = [b for b in self.buttons() if b._props.Text.replace('✓  ', '').split(' · ')[0] in ('Finisher', 'Creator', 'Runner')]
+      assert len(marks) == 6, [b._props.Text for b in self.buttons()]
+      self.click(random.choice(marks)); self.click(self.btn('Confirm marking')); return 'mark'
+    for t in ('Next possession →', 'To full time →', 'Next kick →'):
       if self.btn(t): self.click(self.btn(t)); return 'next'
     if self.btn('Shoot') or self.btn('Dive'):
-      for b, _ in self.cards(): self.click(b); break
+      for b, labs in self.cards():
+        if any(l.startswith('FIN ') or l.startswith('REF ') for l in labs): self.click(b); break
       self.click(self.btn(random.choice(['Left', 'Center', 'Right'])))
       self.click(self.btn('Shoot') or self.btn('Dive')); return 'pen'
     return None
@@ -155,7 +158,7 @@ for t in range(6):
 
 # An early forfeit concedes the match but pays no coins or rank points to the winner.
 rp, money = val(players[0], 'RP'), coins(A)
-prompt(A, 'ranked'); prompt(B, 'ranked'); B.click(B.btn('Leave match'))
+prompt(A, 'ranked'); prompt(B, 'ranked'); B.click(B.btn('Leave match ↗'))
 assert 'They left. You win.' in A.texts(), A.texts()[:20]
 to_lobby(A); to_lobby(B)
 assert (val(players[0], 'RP'), coins(A)) == (rp, money)
