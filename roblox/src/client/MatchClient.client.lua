@@ -1,11 +1,14 @@
--- Final Whistle client: builds every screen in code from the server's match snapshot.
+-- Final Whistle client: the lobby menu, the shop, and every match screen, built in code from the
+-- server's snapshots.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local shared = ReplicatedStorage:WaitForChild("FinalWhistle")
 local Engine = require(shared:WaitForChild("Engine"))
 local Cards = require(shared:WaitForChild("Cards"))
+local Shop = require(shared:WaitForChild("Shop"))
 local remote = shared:WaitForChild("MatchAction")
 local updates = shared:WaitForChild("MatchUpdate")
 local player = Players.LocalPlayer
@@ -22,7 +25,10 @@ local ATTACK_ROLES, DEFENSE_ROLES = Engine.ATTACK_ROLES, Engine.DEFENSE_ROLES
 local state, ui = nil, {}
 local draft = {slots = {}, armed = {}, marks = {1, 2}, taker = nil, keeper = nil, dir = nil}
 local mode, difficulty = "quick", "pro"
-local queued = false
+local queued = false     -- the queue this player is waiting in, or false
+local atTable = false    -- the 1v1 table they are sitting at, or false
+local profile = nil      -- coins, rank points and shop items
+local openScreen = nil   -- the practice or shop screen, if one is open
 local busy = false
 
 -- Small helpers to build instances.
@@ -95,13 +101,22 @@ local function card(parent, id, opts)
 end
 
 -- Screen skeleton: a centred, scrolling column.
-local gui = make("ScreenGui", {Name = "FinalWhistle", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
-local root = make("Frame", {Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.bg})
+local gui = make("ScreenGui", {Name = "FinalWhistle", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 10, ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
+local root = make("Frame", {Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.bg, Visible = false, Active = true})
 local scroll = make("ScrollingFrame", {Parent = root, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6, BorderSizePixel = 0})
 local column = make("Frame", {Parent = scroll, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 60), Size = UDim2.new(1, -24, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1},
   {make("UISizeConstraint", {MaxSize = Vector2.new(920, math.huge)}), list(12)})
-local toast = make("TextLabel", {Parent = root, AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -20), Size = UDim2.new(.9, 0, 0, 44), BackgroundColor3 = C.lime, TextColor3 = C.dark, TextSize = 15,
+local toast = make("TextLabel", {Parent = gui, AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -20), Size = UDim2.new(.9, 0, 0, 44), BackgroundColor3 = C.lime, TextColor3 = C.dark, TextSize = 15,
   Font = Enum.Font.GothamBold, Text = "", Visible = false, TextWrapped = true, ZIndex = 10}, {corner(10), make("UISizeConstraint", {MaxSize = Vector2.new(460, 60)})})
+-- Lobby menu: your rank and coins at the top, buttons down the left, and a banner while you wait.
+local hud = make("Frame", {Parent = gui, Name = "Hud", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1})
+local hudStats = make("TextLabel", {Parent = hud, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 62), Size = UDim2.fromOffset(280, 34), BackgroundColor3 = C.panel,
+  Text = "Loading your profile…", TextSize = 14, Font = Enum.Font.GothamBold, TextColor3 = C.gold}, {corner(17), stroke(C.line)})
+local hudWait = make("TextLabel", {Parent = hud, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 104), Size = UDim2.new(.6, 0, 0, 48), BackgroundColor3 = C.lime, Visible = false,
+  Text = "", TextSize = 14, TextWrapped = true, Font = Enum.Font.GothamBold, TextColor3 = C.dark}, {corner(10), make("UISizeConstraint", {MaxSize = Vector2.new(420, 60)})})
+local hudCancel = make("TextButton", {Parent = hud, AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 158), Size = UDim2.fromOffset(120, 36), BackgroundColor3 = C.panel, Visible = false,
+  Text = "Cancel", TextSize = 14, Font = Enum.Font.GothamBold, TextColor3 = C.text}, {corner(10), stroke(C.line)})
+local hudMenu = make("Frame", {Parent = hud, AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 14, .42, 0), Size = UDim2.fromOffset(132, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1}, {list(8)})
 local toastId = 0
 local function showToast(msg)
   toastId = toastId + 1
@@ -111,14 +126,47 @@ local function showToast(msg)
 end
 local function clear() for _, ch in ipairs(column:GetChildren()) do if not ch:IsA("UIListLayout") and not ch:IsA("UISizeConstraint") then ch:Destroy() end end order = 0 end
 
-local render, home, waitingScreen
+local render, lobby
+-- The match, shop and practice screens cover the lobby. While one is open the avatar stands still
+-- and kiosk prompts are hidden.
+local function setOpen(open)
+  root.Visible = open
+  hud.Visible = not open
+  ProximityPromptService.Enabled = not open
+  pcall(function()
+    local scripts = player:FindFirstChild("PlayerScripts")
+    local module = scripts and scripts:FindFirstChild("PlayerModule")
+    if not module then return end
+    local controls = require(module):GetControls()
+    if open then controls:Disable() else controls:Enable() end
+  end)
+end
+local function updateHud()
+  if profile then hudStats.Text = string.format("%s · %d RP · %d coins", string.upper(profile.rank), profile.rp, profile.coins) end
+  if queued then hudWait.Text = queued == "ranked" and "Finding a ranked rival. Look around while you wait." or "Finding a rival. Look around while you wait."
+  elseif atTable then hudWait.Text = atTable .. ": waiting for someone to sit opposite. Jump to leave." end
+  hudWait.Visible = (queued or atTable) and true or false
+  hudCancel.Visible = queued and true or false
+end
 local function rivalName() return state and state.names[3 - state.you] or "your rival" end
 local function accept(newState)
   local before = state
   state = newState
   queued = false
+  openScreen = nil
   if not before or before.phase ~= state.phase or before.turn ~= state.turn then draft = {slots = {}, armed = {}, marks = {1, 2}} end
+  updateHud()
+  setOpen(true)
   render()
+end
+local function receive(res)
+  if res.profile then profile = res.profile end
+  if res.table ~= nil then atTable = res.table end
+  if res.queued ~= nil then queued = res.queued end
+  if res.lobby then lobby() end
+  if res.state then accept(res.state) return end
+  updateHud()
+  if openScreen then openScreen() end
 end
 local function send(action, data)
   if busy then return end
@@ -127,37 +175,42 @@ local function send(action, data)
   busy = false
   if not ok then warn(res) showToast("Something went wrong. Try again.") return end
   if res.error then showToast(res.error) return end
-  if res.queued ~= nil then queued = res.queued; if queued then waitingScreen() else home() end return end
-  accept(res.state)
+  receive(res)
 end
--- A human rival's move, pushed by the server.
-updates.OnClientEvent:Connect(function(data) if type(data) == "table" and data.state then accept(data.state) end end)
+-- News from the server: a rival's move, a table, or new coins and rank points.
+updates.OnClientEvent:Connect(function(data) if type(data) == "table" then receive(data) end end)
 
-function waitingScreen()
+function lobby()
+  state, openScreen = nil, nil
   clear()
-  local p = panel(column)
-  text(p, "FINDING A RIVAL", 12, C.lime, true)
-  text(p, "Waiting for another player in this server to pick the same mode. Ask a friend to join and choose Play someone in this server.", 16, C.text)
-  button(p, "Cancel", function() send("unqueue", {}) end, false)
+  setOpen(false)
+  updateHud()
 end
-function home()
-  state = nil
+local function show(screen)
+  if state then return end
+  openScreen = screen
+  setOpen(true)
+  screen()
+end
+local function queueFor(kind) lobby(); send("queue", {mode = kind}) end
+
+local function practiceScreen()
   clear()
-  text(column, "FINAL WHISTLE", 30, C.lime, true)
+  text(column, "COACH AI", 30, C.lime, true)
   text(column, "Outthink the other manager. Each possession, the attacker picks three players and the defender picks two defenders and a keeper. Then the defender chooses who to mark. Abilities, chemistry and shape all count.", 15, C.muted)
   local p = panel(column)
   text(p, "MODE", 12, C.lime, true)
   local modes = row(p)
   for _, m in ipairs({{"quick", "Quick · 6 possessions"}, {"full", "Tactical · 12 possessions"}, {"penalties", "Penalties only"}}) do
-    button(modes, m[2], function() mode = m[1]; home() end, mode == m[1], .32)
+    button(modes, m[2], function() mode = m[1]; practiceScreen() end, mode == m[1], .32)
   end
-  text(p, "COACH AI", 12, C.lime, true)
+  text(p, "DIFFICULTY", 12, C.lime, true)
   local diffs = row(p)
   for _, d in ipairs({{"rookie", "Rookie"}, {"pro", "Pro"}, {"legend", "Legend"}}) do
-    button(diffs, d[2], function() difficulty = d[1]; home() end, difficulty == d[1], .32)
+    button(diffs, d[2], function() difficulty = d[1]; practiceScreen() end, difficulty == d[1], .32)
   end
   button(p, "Kick off against Coach AI", function() send("new", {mode = mode, difficulty = difficulty}) end, true)
-  button(p, "Play someone in this server", function() send("queue", {mode = mode}) end, false)
+  button(p, "Close", lobby, false)
   local how = panel(column)
   text(how, "HOW A POSSESSION WORKS", 12, C.lime, true)
   text(how, "1. Attacker: pick a Finisher, a Creator and a Runner. Defender: pick two defenders and a keeper.", 14)
@@ -165,6 +218,40 @@ function home()
   text(how, "3. The defender marks two of the three attackers. The unmarked one gets a free run.", 14)
   text(how, "4. Attack against defence, plus the marking duels and the keeper. A positive margin is a goal.", 14)
 end
+
+local function shopScreen()
+  clear()
+  text(column, "SHOP", 30, C.gold, true)
+  text(column, (profile and profile.coins or 0) .. " coins. Earn more by finishing matches. Items only change how you look.", 15, C.muted)
+  for _, kind in ipairs({{"title", "TITLES"}, {"trail", "TRAILS"}}) do
+    local p = panel(column)
+    text(p, kind[2], 12, C.lime, true)
+    for _, item in ipairs(Shop.items) do
+      if item.kind == kind[1] then
+        local r = row(p)
+        local name = text(r, item.name, 17, Color3.fromRGB(item.color[1], item.color[2], item.color[3]), true)
+        name.Size = UDim2.new(.5, 0, 0, 0)
+        local owned = profile and Engine.contains(profile.owned, item.id)
+        local equipped = profile and profile[item.kind] == item.id
+        button(r, equipped and "Take off" or owned and "Wear" or ("Buy · " .. item.price .. " coins"), function()
+          send(owned and "equip" or "buy", {id = item.id})
+        end, not owned and profile ~= nil and profile.coins >= item.price, .45)
+      end
+    end
+  end
+  button(column, "Close", lobby, false)
+end
+
+local OPEN = {
+  quick = function() queueFor("quick") end, ranked = function() queueFor("ranked") end,
+  coach = function() show(practiceScreen) end, shop = function() show(shopScreen) end,
+}
+ProximityPromptService.PromptTriggered:Connect(function(prompt)
+  local open = OPEN[prompt:GetAttribute("Open")]
+  if open and not state and not busy then open() end
+end)
+for _, b in ipairs({{"Quick Match", "quick"}, {"Ranked", "ranked"}, {"Coach AI", "coach"}, {"Shop", "shop"}}) do button(hudMenu, b[1], OPEN[b[2]], b[2] == "quick") end
+hudCancel.Activated:Connect(function() send("unqueue", {}) end)
 
 local function scoreboard()
   local p = panel(column)
@@ -389,13 +476,20 @@ local function endScreen()
   local goals = {}
   for _, h in ipairs(state.history) do table.insert(goals, h.goal and (h.attacker == state.you and "●" or "○") or "·") end
   if #goals > 0 then text(p, table.concat(goals, " "), 18, C.muted) end
+  if state.reward then
+    local rp = state.ranked and string.format("   %+d RP", state.reward.rp) or ""
+    text(p, "+" .. state.reward.coins .. " coins" .. rp, 18, C.gold, true)
+  end
   if state.vsBot then button(p, "Play again", function() send("new", {mode = mode, difficulty = difficulty}) end, true)
-  else button(p, "Find another match", function() send("queue", {mode = mode}) end, true) end
-  button(p, "Home", home, false)
+  elseif not state.table then
+    local again = state.ranked and "ranked" or state.mode
+    button(p, "Find another match", function() send("lobby", {}); send("queue", {mode = again}) end, true)
+  end
+  button(p, "Back to lobby", function() send("lobby", {}) end, false)
 end
 
 function render()
-  if not state then return home() end
+  if not state then return end
   clear()
   scoreboard()
   if state.stage == "ended" then endScreen()
@@ -406,4 +500,5 @@ function render()
 end
 
 gui.Parent = player:WaitForChild("PlayerGui")
-home()
+lobby()
+send("profile", {})

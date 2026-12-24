@@ -12,7 +12,6 @@ function Signal:FireFor(player, ...)
 end
 
 local Inst = {}
-local all = {}
 local function newInstance(class)
   local o = {ClassName = class, _props = {Name = class, Value = (class == "IntValue") and 0 or nil}, _children = {}, _signals = {}}
   return setmetatable(o, Inst)
@@ -26,9 +25,35 @@ function methods:Destroy() local p = rawget(self, "_parent") if p then for i, c 
 function methods:ClearAllChildren() for _, c in ipairs(self:GetChildren()) do c:Destroy() end end
 function methods:InvokeServer(...) return self._props.OnServerInvoke(CURRENT_PLAYER, ...) end
 function methods:FireClient(player, ...) self.OnClientEvent:FireFor(player, ...) end
+function methods:FindFirstChildOfClass(class) for _, c in ipairs(self._children) do if c.ClassName == class then return c end end return nil end
+function methods:GetPropertyChangedSignal(k)
+  if not rawget(self, "_changed") then rawset(self, "_changed", {}) end
+  self._changed[k] = self._changed[k] or Signal.new()
+  return self._changed[k]
+end
+function methods:SetAttribute(k, v) self._props["attr_" .. k] = v end
+function methods:GetAttribute(k) return self._props["attr_" .. k] end
+function methods:BindToClose() end
+function methods:GetPlayerFromCharacter(character) for _, p in ipairs(MOCK_PLAYERS) do if p.Character == character then return p end end return nil end
+function methods:GetNameFromUserIdAsync(id) return "User" .. id end
+-- DataStores live in memory. SetAsync copies nothing, which is enough for these checks.
+STORES = {}
+local function openStore(name)
+  if STORE_DOWN then error("DataStore offline") end
+  STORES[name] = STORES[name] or {data = {}, GetAsync = function(s, k) return s.data[k] end, SetAsync = function(s, k, v) s.data[k] = v end,
+    GetSortedAsync = function(s, _, n)
+      local rows = {}
+      for k, v in pairs(s.data) do table.insert(rows, {key = k, value = v}) end
+      table.sort(rows, function(a, b) return a.value > b.value end)
+      return {GetCurrentPage = function() return rows end}
+    end}
+  return STORES[name]
+end
+function methods:GetDataStore(name) return openStore(name) end
+function methods:GetOrderedDataStore(name) return openStore(name) end
 function methods:GetPlayers() return MOCK_PLAYERS end
 function methods:Play() local c = self._signals.Completed if c then c:Fire() end end
-local SIGNALS = {Activated = true, MouseButton1Click = true, PlayerAdded = true, PlayerRemoving = true, Changed = true, OnClientEvent = true, Completed = true}
+local SIGNALS = {Activated = true, MouseButton1Click = true, PlayerAdded = true, PlayerRemoving = true, Changed = true, OnClientEvent = true, Completed = true, CharacterAdded = true, PromptTriggered = true}
 Inst.__index = function(o, k)
   if methods[k] then return methods[k] end
   if SIGNALS[k] then o._signals[k] = o._signals[k] or Signal.new() return o._signals[k] end
@@ -51,6 +76,7 @@ Inst.__newindex = function(o, k, v)
   end
   if SIGNALS[k] then error("cannot assign signal " .. k) end
   o._props[k] = v
+  if o._changed and o._changed[k] then o._changed[k]:Fire() end
 end
 Instance = {new = function(class, parent) local o = newInstance(class) if parent then o.Parent = parent end return o end}
 
@@ -58,6 +84,11 @@ local function struct(name) return function(...) return {kind = name, args = {..
 UDim = {new = struct("UDim")}
 UDim2 = {new = struct("UDim2"), fromOffset = struct("UDim2"), fromScale = struct("UDim2")}
 Vector2 = {new = struct("Vector2")}
+Vector3 = {new = struct("Vector3")}
+NumberSequence = {new = struct("NumberSequence")}
+local cf = {}
+cf.__mul = function(a, b) return setmetatable({kind = "CFrame"}, cf) end
+CFrame = {new = function() return setmetatable({kind = "CFrame"}, cf) end, Angles = function() return setmetatable({kind = "CFrame"}, cf) end}
 local function color(...) return {kind = "Color3", args = {...}, Lerp = function(self, other, t) return self end} end
 Color3 = {fromRGB = color, new = color}
 ColorSequence = {new = struct("ColorSequence")}
@@ -71,13 +102,17 @@ math.huge = math.huge
 local services = {}
 local function service(name) services[name] = services[name] or newInstance(name) return services[name] end
 service("TweenService")._props.Create = function() local t = newInstance("Tween") return t end
-game = {GetService = function(_, name) return service(name) end}
+game = {GetService = function(_, name) return service(name) end, BindToClose = function() end}
 MOCK_PLAYERS = {}
 local players = service("Players")
 for i, name in ipairs({"Jat", "Friend"}) do
   local p = newInstance("Player")
   p.Name = name; p.DisplayName = name; p.UserId = i
   local pg = newInstance("PlayerGui"); pg.Name = "PlayerGui"; pg.Parent = p
+  local character = newInstance("Model"); character.Name = name
+  for _, part in ipairs({"Head", "HumanoidRootPart"}) do local b = newInstance("Part"); b.Name = part; b.Parent = character end
+  local humanoid = newInstance("Humanoid"); humanoid.Name = "Humanoid"; humanoid.Parent = character
+  p.Character = character
   p.Parent = players
   MOCK_PLAYERS[i] = p
 end
